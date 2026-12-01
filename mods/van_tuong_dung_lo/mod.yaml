@@ -1,0 +1,9 @@
+id: van_tuong_dung_lo
+name: Vạn Tượng Dung Lô
+version: 1.9.1
+api_version: 1
+game_version: "0.0.2"
+author: Tai Nguyen Van
+homepage: https://github.com/taivn-bean/van-kiep-tu-tien-mods
+description: "Lò dung hợp mở từ menu Mod (ô Vạn Tượng Dung Lô, ghim được). Thẻ Vật phẩm: 3 vật cùng loại, cùng phẩm (mọi loại trừ Lệnh bài) + linh thạch ra 1 vật ngẫu nhiên phẩm kế tiếp; tỉ lệ Phàm 100%, mỗi phẩm giảm 10%; thất bại luôn mất linh thạch, 50% giữ lại nguyên liệu, lần sau cùng phẩm chắc chắn thành. Thẻ Hàng loạt: khai nhiều lò liền. Thẻ Ngự linh: 2 con cùng loại, cùng huyết mạch, cùng giống (không cần cùng giai); tỉ lệ 100% trừ 7% mỗi giai của con chính; thành thì con chính lên 1 bậc huyết mạch, bại thì giữ huyết mạch và lần sau cùng bậc chắc chắn thành; thành hay bại con chính đều suy yếu và tụt 1 giai; con hiến tế luôn mất; con đang bị thương phải tu bổ trước. Thẻ Cắn nuốt: nuốt 2 con hiến tế cùng loại (huyết mạch tối thiểu thấp hơn con chính 1 bậc) để thêm, thay thế hoặc nâng bậc 1 chiêu, đặc tính hay dòng; tốn 1 thức ăn ngự linh hợp con (tự chọn món) và linh thạch; luôn thành, con chính giảm 1 tiểu cảnh giới. Giao diện ngự linh dạng lò từng bước, phẩm chất hiện bằng badge màu. Mỗi năm hồi 1 lượt, tối đa 10. Vật luyện ra là vật thường, giao dịch được. Có nút giới thiệu (?) và Release note."
+script: main.js

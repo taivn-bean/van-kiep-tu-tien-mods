@@ -1,0 +1,9 @@
+# Cấu hình Claude Code (hướng dẫn nội bộ, không phát hành)
+.claude/
+
+# Gói cũ đặt nhầm chỗ; gói phát hành nằm ở dist/
+mods/*.zip
+
+# Rác hệ thống
+Thumbs.db
+.DS_Store

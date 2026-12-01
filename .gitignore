@@ -1,6 +1,10 @@
 # Cấu hình Claude Code (hướng dẫn nội bộ, không phát hành)
 .claude/
 
+# Mod Trợ lý của tác giả khác (GPhuoc, chưa có giấy phép): bản gốc và bản rút gọn chỉ dùng riêng, KHÔNG phát hành.
+mods/van-kiep-tro-ly-main/
+mods/tro_ly_gon/
+
 # Gói cũ đặt nhầm chỗ; gói phát hành nằm ở dist/
 mods/*.zip
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vạn Tượng Dung Lô (mod Vạn Kiếp Tu Tiên)
 // @namespace    https://github.com/taivn-bean/van-kiep-tu-tien-mods
-// @version      1.11.0
+// @version      1.12.0
 // @description  Mod Vạn Tượng Dung Lô cho game Vạn Kiếp Tu Tiên. Tự cập nhật qua Tampermonkey / Violentmonkey.
 // @author       Tai Nguyen Van
 // @homepageURL  https://github.com/taivn-bean/van-kiep-tu-tien-mods

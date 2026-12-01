@@ -1,0 +1,88 @@
+# Tự phát hành mod khi push lên main:
+#  - Mod nào có thay đổi trong mods/<id>/ mà CHƯA nâng version (mod.yaml) → tự tăng bản vá x.y.Z+1
+#    và thêm mục release note "Cập nhật nhỏ" nếu chưa có.
+#  - Mod đã được nâng version bằng tay → giữ nguyên version, chỉ đóng gói lại.
+#  - Đóng gói dist/<id>.zip, dist/<id>.user.js, dist/<id>.meta.js rồi commit lại (kèm [skip ci]).
+# Người chơi cài bằng link .zip bấm "Kiểm bản mới"; người chơi dùng userscript được tiện ích tự cập nhật.
+name: Phát hành mod
+
+on:
+  push:
+    branches: [main]
+    paths: ['mods/**']
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: phat-hanh
+  cancel-in-progress: false
+
+jobs:
+  phat-hanh:
+    runs-on: ubuntu-latest
+    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Nâng phiên bản (nếu cần) và đóng gói
+        shell: pwsh
+        env:
+          TRUOC: ${{ github.event.before }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $truoc = "$env:TRUOC"
+          $coTruoc = $false
+          if ($truoc -and $truoc -notmatch '^0+$') {
+            git cat-file -e "$truoc^{commit}" 2>$null
+            $coTruoc = ($LASTEXITCODE -eq 0)
+          }
+          function Ver([string]$nd) {
+            $m = [regex]::Match($nd, '(?m)^version:\s*"?([^"\r\n]*)"?\s*$')
+            if ($m.Success) { $m.Groups[1].Value.Trim() } else { '' }
+          }
+          $daLam = @()
+          foreach ($d in Get-ChildItem mods -Directory) {
+            $id = $d.Name
+            $yaml = "mods/$id/mod.yaml"
+            if (-not (Test-Path $yaml)) { continue }
+            if (-not $coTruoc) {
+              Write-Host "${id}: không có commit trước để so, chỉ đóng gói lại"
+              ./scripts/dong-goi.ps1 -Mod $id
+              $daLam += $id
+              continue
+            }
+            git diff --quiet $truoc HEAD -- "mods/$id"
+            if ($LASTEXITCODE -eq 0) { Write-Host "${id}: không đổi"; continue }
+            $verTruoc = Ver ((git show "${truoc}:$yaml" 2>$null) -join "`n")
+            $verNay = Ver (Get-Content $yaml -Raw -Encoding utf8)
+            if ($verTruoc -and $verTruoc -eq $verNay) {
+              Write-Host "${id}: có thay đổi nhưng chưa nâng version ($verNay) → tự tăng bản vá"
+              ./scripts/dong-goi.ps1 -Mod $id -TangBanVa -TuGhiChu
+            } else {
+              Write-Host "${id}: version đã đổi ($verTruoc → $verNay) → chỉ đóng gói"
+              ./scripts/dong-goi.ps1 -Mod $id -TuGhiChu
+            }
+            $daLam += $id
+          }
+          "DA_LAM=$($daLam -join ',')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Commit bản phát hành
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A mods dist
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host "Không có gì thay đổi."; exit 0 }
+          $ds = @()
+          foreach ($id in ("$env:DA_LAM" -split ',' | Where-Object { $_ })) {
+            $m = [regex]::Match((Get-Content "mods/$id/mod.yaml" -Raw -Encoding utf8), '(?m)^version:\s*"?([^"\r\n]*)')
+            $ds += "$id v$($m.Groups[1].Value.Trim())"
+          }
+          git commit -m "Phát hành tự động: $($ds -join ', ') [skip ci]"
+          git push

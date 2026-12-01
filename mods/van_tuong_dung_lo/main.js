@@ -2200,8 +2200,12 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '1.9.1';
+  var PHIEN_BAN = '1.9.2';
   var RELEASE_NOTES = [
+    { ban: '1.9.2', muc: [
+      'Có thêm bản userscript (Tampermonkey / Violentmonkey) tự cập nhật: dist/van_tuong_dung_lo.user.js trên GitHub taivn-bean/van-kiep-tu-tien-mods.',
+      'Màn Mods hiện tác giả, mô tả và link trang mod khi cài dạng userscript.'
+    ] },
     { ban: '1.9.1', muc: [
       'Ngự linh / Cắn nuốt: danh sách chọn con chính và hiến tế nằm ngay dưới hàng ô lò; Thiên cơ, chọn thứ để nuốt, thức ăn và nút khai lò chuyển xuống dưới cùng.'
     ] },
@@ -2466,6 +2470,10 @@
     name: 'Vạn Tượng Dung Lô',
     version: PHIEN_BAN,
     apiVersion: 1,
+    // Hiện ở màn Mods khi cài dạng userscript (cài từ link / tệp thì lấy từ mod.yaml).
+    author: 'Tai Nguyen Van',
+    description: 'Lò dung hợp vật phẩm và ngự linh: dung hợp, hàng loạt, tăng huyết mạch, cắn nuốt.',
+    url: 'https://github.com/taivn-bean/van-kiep-tu-tien-mods',
     boot: boot,
     ready: ready
   });

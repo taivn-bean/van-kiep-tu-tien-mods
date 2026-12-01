@@ -1,76 +1,134 @@
 ﻿<#
 .SYNOPSIS
-  Đóng gói một mod Vạn Kiếp Tu Tiên thành dist/<id>.zip (mod.yaml + main.js ở gốc ZIP).
+  Đóng gói một mod Vạn Kiếp Tu Tiên vào dist/:
+    - <id>.zip       : mod.yaml + main.js ở gốc ZIP (cài "Từ link" / "Từ tệp" trong game)
+    - <id>.user.js   : bản userscript (Tampermonkey / Violentmonkey tự cập nhật)
+    - <id>.meta.js   : chỉ phần header userscript (để tiện ích kiểm tra bản mới cho nhẹ)
 
 .DESCRIPTION
-  - Không truyền -Version: giữ nguyên phiên bản, chỉ đóng gói lại.
-  - Truyền -Version x.y.z: ghi phiên bản mới vào mod.yaml (version:) và main.js (var PHIEN_BAN = '...')
-    rồi mới đóng gói. Nhớ thêm mục release note cho phiên bản đó trong main.js (RELEASE_NOTES).
-  Sau khi đóng gói: commit và đẩy lên GitHub, người chơi bấm "Kiểm bản mới" trong màn Mods.
+  - Không tham số: giữ phiên bản, chỉ đóng gói lại.
+  - -Version x.y.z: ghi phiên bản vào mod.yaml (version:) và main.js (var PHIEN_BAN = '...').
+  - -TangBanVa: tự tăng số cuối (x.y.z -> x.y.z+1). Dùng trong GitHub Actions.
+  - -TuGhiChu: nếu RELEASE_NOTES chưa có mục cho phiên bản hiện tại thì thêm mục "Cập nhật nhỏ".
+  Chạy được trên Windows PowerShell 5.1 và PowerShell 7 (Linux trong GitHub Actions).
 
 .EXAMPLE
-  ./scripts/dong-goi.ps1                       # đóng gói lại van_tuong_dung_lo
-  ./scripts/dong-goi.ps1 -Version 1.9.2        # nâng phiên bản rồi đóng gói
-  ./scripts/dong-goi.ps1 -Mod ten_mod_khac     # mod khác trong thư mục mods/
+  ./scripts/dong-goi.ps1                    # đóng gói lại van_tuong_dung_lo
+  ./scripts/dong-goi.ps1 -Version 1.10.0    # nâng phiên bản rồi đóng gói
+  ./scripts/dong-goi.ps1 -TangBanVa -TuGhiChu
 #>
 param(
   [string]$Mod = 'van_tuong_dung_lo',
-  [string]$Version = ''
+  [string]$Version = '',
+  [switch]$TangBanVa,
+  [switch]$TuGhiChu
 )
 
 $ErrorActionPreference = 'Stop'
+$REPO = 'taivn-bean/van-kiep-tu-tien-mods'
+$NHANH = 'main'
+$TRANG_GAME = 'https://van-kiep-tu-tien.vuhaiquan2k1.workers.dev/*'
+
 $goc = Split-Path -Parent $PSScriptRoot
-$thuMuc = Join-Path $goc "mods\$Mod"
-$yaml = Join-Path $thuMuc 'mod.yaml'
-$js = Join-Path $thuMuc 'main.js'
-$dist = Join-Path $goc 'dist'
-$zip = Join-Path $dist "$Mod.zip"
+$thuMuc = [IO.Path]::Combine($goc, 'mods', $Mod)
+$yaml = [IO.Path]::Combine($thuMuc, 'mod.yaml')
+$js = [IO.Path]::Combine($thuMuc, 'main.js')
+$dist = [IO.Path]::Combine($goc, 'dist')
+$zip = [IO.Path]::Combine($dist, "$Mod.zip")
+$userJs = [IO.Path]::Combine($dist, "$Mod.user.js")
+$metaJs = [IO.Path]::Combine($dist, "$Mod.meta.js")
 $utf8 = New-Object System.Text.UTF8Encoding($false)   # UTF-8 không BOM
+
+function Doc([string]$p) { [IO.File]::ReadAllText($p, $utf8) }
+function Ghi([string]$p, [string]$t) { [IO.File]::WriteAllText($p, $t, $utf8) }
+function TruongYaml([string]$nd, [string]$khoa) {
+  $m = [regex]::Match($nd, "(?m)^${khoa}:\s*""?([^""\r\n]*)""?\s*$")
+  if ($m.Success) { $m.Groups[1].Value.Trim() } else { '' }
+}
 
 if (-not (Test-Path $yaml)) { throw "Không thấy $yaml" }
 
+# ---- Phiên bản ----
+$verCu = TruongYaml (Doc $yaml) 'version'
+if ($TangBanVa -and -not $Version) {
+  if ($verCu -notmatch '^(\d+)\.(\d+)\.(\d+)$') { throw "Không tăng được phiên bản '$verCu' (cần dạng x.y.z)" }
+  $Version = '{0}.{1}.{2}' -f $Matches[1], $Matches[2], ([int]$Matches[3] + 1)
+}
 if ($Version) {
   if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Phiên bản phải dạng x.y.z, nhận '$Version'" }
-  $nd = [IO.File]::ReadAllText($yaml, $utf8)
-  $nd = [regex]::Replace($nd, '(?m)^version:\s*.*$', "version: $Version")
-  [IO.File]::WriteAllText($yaml, $nd, $utf8)
+  Ghi $yaml ([regex]::Replace((Doc $yaml), '(?m)^version:\s*.*$', "version: $Version"))
   if (Test-Path $js) {
-    $ndJs = [IO.File]::ReadAllText($js, $utf8)
-    if ($ndJs -match "var PHIEN_BAN = '") {
-      $ndJs = [regex]::Replace($ndJs, "var PHIEN_BAN = '[^']*';", "var PHIEN_BAN = '$Version';")
-      [IO.File]::WriteAllText($js, $ndJs, $utf8)
-    }
-    if ($ndJs -notmatch "ban: '$([regex]::Escape($Version))'") {
-      Write-Warning "main.js chưa có mục release note cho $Version (RELEASE_NOTES)."
+    $nd = Doc $js
+    if ($nd -match "var PHIEN_BAN = '") { Ghi $js ([regex]::Replace($nd, "var PHIEN_BAN = '[^']*';", "var PHIEN_BAN = '$Version';")) }
+  }
+  Write-Host "Phiên bản: $verCu -> $Version"
+}
+$ver = TruongYaml (Doc $yaml) 'version'
+
+# ---- Release note ----
+if (Test-Path $js) {
+  $nd = Doc $js
+  if (($nd -match 'var RELEASE_NOTES = \[') -and ($nd -notmatch "ban: '$([regex]::Escape($ver))'")) {
+    if ($TuGhiChu) {
+      $muc = "var RELEASE_NOTES = [`n    { ban: '$ver', muc: [`n      'Cập nhật nhỏ, sửa lỗi.'`n    ] },"
+      Ghi $js ([regex]::Replace($nd, 'var RELEASE_NOTES = \[', $muc, 1))
+      Write-Host "Đã thêm release note tự động cho $ver"
+    } else {
+      Write-Warning "main.js chưa có mục release note cho $ver (RELEASE_NOTES)."
     }
   }
-  Write-Host "Đã đặt phiên bản $Version"
 }
 
-# Kiểm tra cú pháp main.js nếu máy có Node.
+# ---- Kiểm tra ----
 if ((Test-Path $js) -and (Get-Command node -ErrorAction SilentlyContinue)) {
   & node --check $js
   if ($LASTEXITCODE -ne 0) { throw "main.js lỗi cú pháp, dừng đóng gói." }
 }
-
-# Phiên bản trong mod.yaml và main.js phải khớp.
-$verYaml = ([regex]::Match([IO.File]::ReadAllText($yaml, $utf8), '(?m)^version:\s*"?([^"\r\n]+)"?')).Groups[1].Value.Trim()
 if (Test-Path $js) {
-  $mJs = [regex]::Match([IO.File]::ReadAllText($js, $utf8), "var PHIEN_BAN = '([^']*)';")
-  if ($mJs.Success -and $mJs.Groups[1].Value -ne $verYaml) {
-    throw "Phiên bản lệch: mod.yaml=$verYaml, main.js=$($mJs.Groups[1].Value). Chạy lại với -Version."
+  $mJs = [regex]::Match((Doc $js), "var PHIEN_BAN = '([^']*)';")
+  if ($mJs.Success -and $mJs.Groups[1].Value -ne $ver) {
+    throw "Phiên bản lệch: mod.yaml=$ver, main.js=$($mJs.Groups[1].Value). Chạy lại với -Version."
   }
 }
 
 New-Item -ItemType Directory -Force $dist | Out-Null
+
+# ---- ZIP ----
 if (Test-Path $zip) { Remove-Item $zip -Confirm:$false }
 $tep = @($yaml)
 if (Test-Path $js) { $tep += $js }
 Compress-Archive -Path $tep -DestinationPath $zip
 
+# ---- Userscript ----
+if (Test-Path $js) {
+  $ndYaml = Doc $yaml
+  $ten = TruongYaml $ndYaml 'name'
+  $tacGia = TruongYaml $ndYaml 'author'
+  $raw = "https://raw.githubusercontent.com/$REPO/$NHANH/dist"
+  $header = @(
+    '// ==UserScript==',
+    "// @name         $ten (mod Vạn Kiếp Tu Tiên)",
+    "// @namespace    https://github.com/$REPO",
+    "// @version      $ver",
+    "// @description  Mod $ten cho game Vạn Kiếp Tu Tiên. Tự cập nhật qua Tampermonkey / Violentmonkey.",
+    "// @author       $tacGia",
+    "// @homepageURL  https://github.com/$REPO",
+    "// @match        $TRANG_GAME",
+    '// @run-at       document-start',
+    '// @grant        none',
+    "// @updateURL    $raw/$Mod.meta.js",
+    "// @downloadURL  $raw/$Mod.user.js",
+    '// ==/UserScript=='
+  ) -join "`n"
+  Ghi $metaJs ($header + "`n")
+  Ghi $userJs ($header + "`n`n" + (Doc $js))
+}
+
+# ---- Báo cáo ----
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $z = [System.IO.Compression.ZipFile]::OpenRead($zip)
 try {
-  Write-Host "Đã đóng gói $Mod v$verYaml -> dist\$Mod.zip"
-  $z.Entries | ForEach-Object { Write-Host ("  {0}  {1} byte" -f $_.FullName, $_.Length) }
+  Write-Host "Đã đóng gói $Mod v$ver"
+  $z.Entries | ForEach-Object { Write-Host ("  zip: {0}  {1} byte" -f $_.FullName, $_.Length) }
 } finally { $z.Dispose() }
+if (Test-Path $userJs) { Write-Host ("  userscript: dist/$Mod.user.js  {0} byte" -f (Get-Item $userJs).Length) }

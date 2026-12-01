@@ -1,122 +1,95 @@
 # Mod cho Vạn Kiếp Tu Tiên
 
-Các mod cho game web [Vạn Kiếp Tu Tiên](https://van-kiep-tu-tien.vuhaiquan2k1.workers.dev/) (game 0.0.2, API mod 1).
+Mod cho game web [Vạn Kiếp Tu Tiên](https://van-kiep-tu-tien.vuhaiquan2k1.workers.dev/). Cài ngay trong game, không cần phần mềm nào khác, dùng được trên máy tính lẫn điện thoại.
 
-## Vạn Tượng Dung Lô
+## Danh sách mod
 
-Lò dung hợp mở từ menu Mod (ô "Vạn Tượng Dung Lô"):
+| Mod | Làm gì | Link cài |
+|---|---|---|
+| **Vạn Tượng Dung Lô** | Lò dung hợp: 3 vật cùng phẩm ra 1 vật phẩm cao hơn, dung hợp / cắn nuốt ngự linh, thăng cấp lò | `https://raw.githubusercontent.com/taivn-bean/van-kiep-tu-tien-mods/main/dist/van_tuong_dung_lo.zip` |
+| **Trợ Lý Gọn** | Đề xuất lưu phái, đồ và đường ngự linh hợp linh căn; tự reroll tư chất, săn yêu, sự kiện; Dị bảo | `https://raw.githubusercontent.com/taivn-bean/van-kiep-tu-tien-mods/main/dist/tro_ly_gon.zip` |
+| **Đồng Bộ Save** | Đồng bộ save giữa các máy: chơi ở PC, mở Chrome / điện thoại là lấy được bản mới nhất | `https://raw.githubusercontent.com/taivn-bean/van-kiep-tu-tien-mods/main/dist/dong_bo_save.zip` |
 
-- **Vật phẩm:** 3 vật cùng loại, cùng phẩm cộng linh thạch ra 1 vật ngẫu nhiên phẩm kế tiếp. Có bảo đảm sau lần thất bại.
-- **Hàng loạt:** khai nhiều lò liền một lúc.
-- **Ngự linh:** dung hợp 2 con để tăng huyết mạch.
-- **Cắn nuốt:** lấy, thay hoặc nâng chiêu, đặc tính, dòng từ con hiến tế.
+## Cách cài
 
-Bấm nút **?** trong lò để xem hướng dẫn; thẻ **Cập nhật** có ghi chú phát hành.
+**Cách 1 · Dán link (nên dùng):**
 
-### Cài đặt
+1. Trong game mở **Mods**.
+2. Dán link của mod vào ô **"Dán link tới .zip / .js"** → bấm **Cài**.
+3. Tải lại trang game.
 
-Chọn **một** trong hai cách dưới. Không cài cả hai cùng lúc, vì game sẽ báo trùng id mod.
+**Cách 2 · Tệp zip:** bấm link ở bảng trên để tải file `.zip` về máy → trong game mở **Mods** → **Từ tệp** → chọn file vừa tải → tải lại trang.
 
-#### Cách 1: Userscript, tự cập nhật hoàn toàn (khuyến nghị)
+**Cập nhật:** ở màn Mods bấm **"Kiểm bản mới"** của mod (game không tự kiểm). Riêng Dung Lô còn có thẻ **Cập nhật** trong lò để tự kiểm và cập nhật.
 
-1. Cài tiện ích [Tampermonkey](https://www.tampermonkey.net/) hoặc [Violentmonkey](https://violentmonkey.github.io/) cho trình duyệt.
-2. Mở link sau và bấm **Install** / **Cài đặt** trong trang tiện ích hiện ra:
+> - Mỗi mod chỉ cài một lần (dán link **hoặc** tệp), cài trùng game sẽ báo trùng id.
+> - Vừa có bản mới mà vẫn báo "Đã là bản mới nhất" thì chờ khoảng 5 phút rồi thử lại.
 
-   ```
-   https://raw.githubusercontent.com/taivn-bean/van-kiep-tu-tien-mods/main/dist/van_tuong_dung_lo.user.js
-   ```
+## Hướng dẫn nhanh từng mod
 
-3. Tải lại trang game. Mod hiện trong màn Mods với nhãn "Userscript".
+### Vạn Tượng Dung Lô
 
-Tiện ích tự kiểm tra và tải bản mới (mặc định khoảng một ngày một lần; muốn ngay thì bấm "Kiểm tra cập nhật" trong tiện ích). Bật / tắt mod ngay trong tiện ích.
+Mở từ menu Mod hoặc nút **Dung Lô** trên thanh công cụ. Bấm **?** trong lò để xem hướng dẫn đầy đủ.
 
-#### Cách 2: Cài từ link trong game
+- **Vật phẩm / Hàng loạt / Liên hoàn:** bỏ 3 vật cùng loại, cùng phẩm, trả linh thạch → ra 1 vật phẩm kế tiếp. Thất bại nhiều lần thì được bảo đảm thành.
+- **Ngự linh / Cắn nuốt / Tẩy dòng:** tăng huyết mạch, học chiêu / đặc tính / dòng từ con hiến tế, xóa dòng xấu.
+- **Lò:** thăng cấp để tăng tỉ lệ thành và thiên tượng. Cấp lò giữ qua mọi kiếp.
+- **Lượt:** mỗi năm hồi 1 lượt; nút **+** cạnh thanh lượt để mua thêm.
 
-1. Trong game, mở **Mods**.
-2. Dán link sau vào ô **"Dán link tới .zip / .js"**, rồi bấm **Cài**:
+### Trợ Lý Gọn
 
-   ```
-   https://raw.githubusercontent.com/taivn-bean/van-kiep-tu-tien-mods/main/dist/van_tuong_dung_lo.zip
-   ```
+Mở từ menu Mod hoặc phím **Alt+T**.
 
-3. Khi có bản mới, bấm **"Kiểm bản mới"** ở mod trong màn Mods, rồi bấm nút tải bản mới. Game không tự kiểm tra, phải bấm tay.
-
-Nếu trước đó đã cài mod từ tệp, hãy gỡ bản đó rồi cài lại bằng link.
-Link có thể bị lưu đệm vài phút sau khi có bản mới. Nếu vẫn báo "Đã là bản mới nhất" thì chờ một lát rồi thử lại.
-
-### Tự cập nhật ngay trong game (mọi cách cài)
-
-Từ bản 1.11.0, mở lò → thẻ **Cập nhật**:
-
-- **Ô "Tự kiểm tra bản mới mỗi 30 phút":** mặc định tắt. Bật thì mod tự xem có bản mới không.
-- **Nút "Cập nhật lên vX":** mod tải bản mới từ repo này, **kiểm chữ ký số** (chỉ nhận bản do tác giả ký), hỏi bạn rồi lưu trong trình duyệt. Tải lại trang là dùng bản mới.
-- **Khi bản mới lỗi lúc khởi động:** mod tự quay về bản đã cài. Có nút "Quay về bản đã cài" nếu muốn bỏ bản tải về.
-- **Khi cài bản mới hơn qua link / userscript:** bản tải về tự được bỏ.
-
-## Trợ Lý Gọn
-
-Cửa sổ trợ lý giao diện theo game, mở từ menu Mod (ô "Trợ Lý Gọn") hoặc phím **Alt+T**:
-
-- **Đề xuất · Lưu phái & đồ:** 3 hướng tu hợp nhất với thể chất, linh căn, đồ đang có; mỗi hướng kèm tâm pháp, đấu pháp, pháp khí, bảo vật nên lấy ở cảnh giới hiện tại hoặc cảnh giới kế.
-- **Đề xuất · Đường ngự linh:** xếp 5 nhánh (Thú, Khôi Lỗi, Cổ Trùng, Thi, Quỷ), mỗi nhánh có công pháp và pháp khí hợp hệ linh căn và cảnh giới. Bấm vào món để xem ảnh và thẻ chi tiết của game.
+- **Đề xuất:** 3 hướng tu hợp thể chất và linh căn, kèm đồ nên lấy; đường ngự linh nên theo. Bấm vào món để xem ảnh và chi tiết.
 - **Tự động:** reroll tư chất, săn yêu, chọn trong sự kiện.
-- **Tra cứu:** Dị bảo (kèm báo khi boss rơi dị bảo xuất hiện).
+- **Tra cứu:** Dị bảo, báo khi boss rơi dị bảo xuất hiện.
 
-Không bật cùng mod "Vạn Kiếp Tu Tiên Tool · Trợ Lý" bản gốc (hai bản dùng chung biến toàn cục).
+Không bật cùng mod "Vạn Kiếp Tu Tiên Tool · Trợ Lý" bản gốc.
 
-### Cài đặt
+### Đồng Bộ Save
 
-Chọn **một** cách:
+Thiết lập một lần trên **mỗi máy**:
 
-- **Userscript (tự cập nhật):** cài Tampermonkey / Violentmonkey rồi mở
+1. Tạo token GitHub chỉ có quyền **gist**: [mở trang tạo token](https://github.com/settings/tokens/new?scopes=gist&description=Van%20Kiep%20Tu%20Tien%20dong%20bo) → kéo xuống bấm **Generate token** → chép token.
+2. Trong game: menu Mod → **Đồng Bộ Save** → **Thiết lập**: dán token, đặt **mật khẩu đồng bộ** (giống nhau trên mọi máy) → **Lưu & kết nối**.
 
-  ```
-  https://raw.githubusercontent.com/taivn-bean/van-kiep-tu-tien-mods/main/dist/tro_ly_gon.user.js
-  ```
+Sau đó mod tự đẩy save lên mỗi 5 phút và khi đóng tab. Mở game ở máy khác, mod hỏi có nạp bản mới nhất không. Nạp nhầm thì bấm **Hoàn tác lần nạp**.
 
-- **Cài từ link trong game:** Mods → dán link dưới vào ô "Dán link tới .zip / .js" → **Cài**. Có bản mới thì bấm **"Kiểm bản mới"**.
+- Save được mã hóa ngay trên máy, lưu trong một gist **bí mật** của bạn.
+- Mở 2 máy cùng lúc: máy giữ bản cũ không tự ghi đè bản mới hơn, mod sẽ hỏi bạn chọn.
+- Quên mật khẩu đồng bộ thì không mở được bản trên mây. Kiếp Tuyệt Mệnh không đồng bộ.
 
-  ```
-  https://raw.githubusercontent.com/taivn-bean/van-kiep-tu-tien-mods/main/dist/tro_ly_gon.zip
-  ```
+## Ghi công
 
-Bản trong `dist/` đã thu gọn (minify). Mã đọc được nằm ở [mods/tro_ly_gon](mods/tro_ly_gon).
+Trợ Lý Gọn rút gọn và sửa lại từ mod **"Vạn Kiếp Tu Tiên Tool · Trợ Lý"** của **Minhndt3** và **Shgphuoc** ([GPhuoc/van-kiep-tro-ly](https://github.com/GPhuoc/van-kiep-tro-ly)). Phần lõi tính toán là của các tác giả này. Repo gốc chưa công bố giấy phép; nếu tác giả gốc không muốn bản này được phát hành, mình sẽ gỡ.
 
-### Ghi công
+---
 
-Trợ Lý Gọn là bản rút gọn và sửa lại từ mod **"Vạn Kiếp Tu Tiên Tool · Trợ Lý"** của **Minhndt3** và **Shgphuoc** ([GPhuoc/van-kiep-tro-ly](https://github.com/GPhuoc/van-kiep-tro-ly)). Phần lõi tính toán (đọc lõi game, chấm hướng tu, tự động săn yêu / sự kiện / reroll, Dị bảo) là của các tác giả này. Phần sửa trong bản này: bỏ bộ tự cập nhật, giữ 6 thẻ, giao diện theo game, thẻ Đề xuất.
+<details>
+<summary><b>Dành cho người làm mod</b> (phát hành, đóng gói, khóa ký)</summary>
 
-Repo gốc chưa công bố giấy phép. Nếu tác giả gốc không muốn bản này được phát hành, mình sẽ gỡ.
+### Phát hành
 
-## Phát hành bản mới (cho người làm mod)
+Push lên `main` có sửa trong `mods/` thì GitHub Actions ([phat-hanh.yml](.github/workflows/phat-hanh.yml)) tự đóng gói `dist/<id>.zip` (kèm `dist/<id>.user.js`, `.meta.js`) rồi commit lại.
 
-Việc phát hành đã được tự động bằng GitHub Actions ([.github/workflows/phat-hanh.yml](.github/workflows/phat-hanh.yml)). Mỗi lần push lên `main` có sửa trong `mods/`:
-
-- **Chưa nâng version** trong `mod.yaml`: tự tăng bản vá (vd 1.9.1 → 1.9.2) và tự thêm mục release note "Cập nhật nhỏ, sửa lỗi." nếu chưa có.
-- **Đã nâng version bằng tay** (bản lớn, có release note riêng): giữ nguyên version.
-- **Sau đó:** tự đóng gói `dist/<id>.zip`, `dist/<id>.user.js`, `dist/<id>.meta.js` rồi commit lại.
+- Chưa nâng `version` trong `mod.yaml` → tự tăng bản vá và thêm release note "Cập nhật nhỏ, sửa lỗi.".
+- Đã nâng version bằng tay → giữ nguyên.
 
 ```powershell
-# Sửa nhỏ: chỉ cần sửa mã rồi đẩy lên, Actions lo phần còn lại.
-git add -A; git commit -m "Sửa ..."; git push
-
-# Bản lớn: tự đặt version, viết release note (thêm mục vào RELEASE_NOTES trong main.js) và KÝ trước khi đẩy.
-# -Ky tạo dist/<id>.ban.json + dist/ban/<id>/<ver>.js đã ký cho bộ tự cập nhật trong game.
-./scripts/dong-goi.ps1 -Version 1.12.0 -Ky
-git add -A; git commit -m "Vạn Tượng Dung Lô 1.12.0"; git push
-
-# Actions sẽ commit thêm bản đóng gói, nhớ kéo về trước khi sửa tiếp:
-git pull
+npm ci                                                   # một lần: cài terser để thu gọn (minify)
+./scripts/dong-goi.ps1 -Mod van_tuong_dung_lo -Version 1.14.0 -Ky   # bản lớn: đặt version + ký
+git add -A; git commit -m "..."; git push
+git pull                                                 # Actions commit thêm, kéo về trước khi sửa tiếp
 ```
 
-Luôn giữ nguyên tên file trong `dist/` để link cài không đổi.
+- Mod có dòng `# dong-goi: thu-gon` trong `mod.yaml` được thu gọn khi đóng gói; mã đọc được vẫn ở `mods/<id>/`.
+- Giữ nguyên tên file trong `dist/` để link cài không đổi.
 
-Mod có dòng `# dong-goi: thu-gon` trong `mod.yaml` được thu gọn (terser) khi đóng gói: chạy `npm ci` một lần ở gốc repo trước `dong-goi.ps1`. Actions tự cài.
+### Khóa ký (bộ tự cập nhật của Dung Lô)
 
-### Khóa ký
+- Tạo một lần: `node scripts/tao-khoa.js`. Khóa bí mật ở `~/.van-kiep-mods/khoa-ky-rieng.pem`, ngoài repo, không commit, không đưa lên Actions. Hãy sao lưu.
+- Khóa công khai: `KHOA_KY` trong `mods/van_tuong_dung_lo/main.js`.
+- Bản Actions tự nâng (không `-Ky`) không có chữ ký → bộ tự cập nhật trong game bỏ qua, người chơi vẫn nhận qua "Kiểm bản mới".
+- Bản đã phát hành trong `dist/ban/` không được sửa; muốn sửa thì nâng version.
 
-- **Tạo một lần:** `node scripts/tao-khoa.js`. Khóa **bí mật** lưu ở `~/.van-kiep-mods/khoa-ky-rieng.pem`, ngoài repo, không commit, không đưa lên GitHub Actions. Hãy sao lưu khóa này.
-- **Khóa công khai** nằm trong `KHOA_KY` ở `main.js`.
-- **Bản do Actions tự nâng** (sửa nhỏ, không chạy `-Ky`) không có chữ ký, nên bộ tự cập nhật trong game bỏ qua. Người chơi vẫn nhận các bản đó qua userscript / "Kiểm bản mới".
-- **Mất khóa bí mật:** tạo khóa mới, cập nhật `KHOA_KY`, rồi phát hành qua link / userscript. Bản tự cập nhật cũ chỉ tin khóa cũ.
-- **Bản đã phát hành trong `dist/ban/` không được sửa.** Muốn sửa thì nâng version.
+</details>

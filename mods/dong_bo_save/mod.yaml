@@ -1,0 +1,11 @@
+# dong-goi: thu-gon
+id: dong_bo_save
+name: Đồng Bộ Save
+version: 1.0.0
+api_version: 1
+author: Tai Nguyen Van
+description: |
+  Đồng bộ save giữa các máy qua GitHub Gist riêng của bạn. Save được mã hóa AES ngay trên máy trước khi gửi.
+  Tự đẩy bản mới lên; mở game ở máy khác thì hỏi trước khi nạp bản mới nhất.
+homepage: https://github.com/taivn-bean/van-kiep-tu-tien-mods
+script: main.js

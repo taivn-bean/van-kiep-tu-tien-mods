@@ -94,10 +94,32 @@ if (Test-Path $js) {
 New-Item -ItemType Directory -Force $dist | Out-Null
 
 # ---- ZIP ----
-if (Test-Path $zip) { Remove-Item $zip -Confirm:$false }
+# Windows và Linux nén ra byte khác nhau dù nội dung y hệt. Nén ra file tạm, nếu nội dung bên trong
+# trùng ZIP cũ thì giữ ZIP cũ, để không sinh commit thừa (nhất là commit của GitHub Actions).
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+function DauVanZip([string]$p) {
+  $z = [System.IO.Compression.ZipFile]::OpenRead($p)
+  try {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    ($z.Entries | Sort-Object FullName | ForEach-Object {
+      $s = $_.Open(); $ms = New-Object IO.MemoryStream
+      try { $s.CopyTo($ms) } finally { $s.Dispose() }
+      $_.FullName + ':' + [BitConverter]::ToString($sha.ComputeHash($ms.ToArray()))
+    }) -join '|'
+  } finally { $z.Dispose() }
+}
 $tep = @($yaml)
 if (Test-Path $js) { $tep += $js }
-Compress-Archive -Path $tep -DestinationPath $zip
+$zipTam = [IO.Path]::Combine($dist, "$Mod.tmp.zip")
+if (Test-Path $zipTam) { Remove-Item $zipTam -Confirm:$false }
+Compress-Archive -Path $tep -DestinationPath $zipTam
+if ((Test-Path $zip) -and ((DauVanZip $zip) -eq (DauVanZip $zipTam))) {
+  Remove-Item $zipTam -Confirm:$false
+  Write-Host "ZIP không đổi nội dung, giữ file cũ."
+} else {
+  if (Test-Path $zip) { Remove-Item $zip -Confirm:$false }
+  Move-Item $zipTam $zip
+}
 
 # ---- Userscript ----
 if (Test-Path $js) {

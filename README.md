@@ -11,7 +11,7 @@ Lò dung hợp mở từ menu Mod (ô "Vạn Tượng Dung Lô"):
 - **Ngự linh:** dung hợp 2 con để tăng huyết mạch.
 - **Cắn nuốt:** lấy, thay hoặc nâng chiêu, đặc tính, dòng từ con hiến tế.
 
-Bấm nút **?** trong lò để xem hướng dẫn, nút **Release note** để xem thay đổi.
+Bấm nút **?** trong lò để xem hướng dẫn; thẻ **Cập nhật** có ghi chú phát hành.
 
 ### Cài đặt
 
@@ -53,6 +53,41 @@ Từ bản 1.11.0, mở lò → thẻ **Cập nhật**:
 - **Khi bản mới lỗi lúc khởi động:** mod tự quay về bản đã cài. Có nút "Quay về bản đã cài" nếu muốn bỏ bản tải về.
 - **Khi cài bản mới hơn qua link / userscript:** bản tải về tự được bỏ.
 
+## Trợ Lý Gọn
+
+Cửa sổ trợ lý giao diện theo game, mở từ menu Mod (ô "Trợ Lý Gọn") hoặc phím **Alt+T**:
+
+- **Đề xuất · Lưu phái & đồ:** 3 hướng tu hợp nhất với thể chất, linh căn, đồ đang có; mỗi hướng kèm tâm pháp, đấu pháp, pháp khí, bảo vật nên lấy ở cảnh giới hiện tại hoặc cảnh giới kế.
+- **Đề xuất · Đường ngự linh:** xếp 5 nhánh (Thú, Khôi Lỗi, Cổ Trùng, Thi, Quỷ), mỗi nhánh có công pháp và pháp khí hợp hệ linh căn và cảnh giới. Bấm vào món để xem ảnh và thẻ chi tiết của game.
+- **Tự động:** reroll tư chất, săn yêu, chọn trong sự kiện.
+- **Tra cứu:** Dị bảo (kèm báo khi boss rơi dị bảo xuất hiện).
+
+Không bật cùng mod "Vạn Kiếp Tu Tiên Tool · Trợ Lý" bản gốc (hai bản dùng chung biến toàn cục).
+
+### Cài đặt
+
+Chọn **một** cách:
+
+- **Userscript (tự cập nhật):** cài Tampermonkey / Violentmonkey rồi mở
+
+  ```
+  https://raw.githubusercontent.com/taivn-bean/van-kiep-tu-tien-mods/main/dist/tro_ly_gon.user.js
+  ```
+
+- **Cài từ link trong game:** Mods → dán link dưới vào ô "Dán link tới .zip / .js" → **Cài**. Có bản mới thì bấm **"Kiểm bản mới"**.
+
+  ```
+  https://raw.githubusercontent.com/taivn-bean/van-kiep-tu-tien-mods/main/dist/tro_ly_gon.zip
+  ```
+
+Bản trong `dist/` đã thu gọn (minify). Mã đọc được nằm ở [mods/tro_ly_gon](mods/tro_ly_gon).
+
+### Ghi công
+
+Trợ Lý Gọn là bản rút gọn và sửa lại từ mod **"Vạn Kiếp Tu Tiên Tool · Trợ Lý"** của **Minhndt3** và **Shgphuoc** ([GPhuoc/van-kiep-tro-ly](https://github.com/GPhuoc/van-kiep-tro-ly)). Phần lõi tính toán (đọc lõi game, chấm hướng tu, tự động săn yêu / sự kiện / reroll, Dị bảo) là của các tác giả này. Phần sửa trong bản này: bỏ bộ tự cập nhật, giữ 6 thẻ, giao diện theo game, thẻ Đề xuất.
+
+Repo gốc chưa công bố giấy phép. Nếu tác giả gốc không muốn bản này được phát hành, mình sẽ gỡ.
+
 ## Phát hành bản mới (cho người làm mod)
 
 Việc phát hành đã được tự động bằng GitHub Actions ([.github/workflows/phat-hanh.yml](.github/workflows/phat-hanh.yml)). Mỗi lần push lên `main` có sửa trong `mods/`:
@@ -75,6 +110,8 @@ git pull
 ```
 
 Luôn giữ nguyên tên file trong `dist/` để link cài không đổi.
+
+Mod có dòng `# dong-goi: thu-gon` trong `mod.yaml` được thu gọn (terser) khi đóng gói: chạy `npm ci` một lần ở gốc repo trước `dong-goi.ps1`. Actions tự cài.
 
 ### Khóa ký
 

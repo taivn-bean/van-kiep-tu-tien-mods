@@ -1,12 +1,16 @@
 # Cấu hình Claude Code (hướng dẫn nội bộ, không phát hành)
 .claude/
 
-# Mod Trợ lý của tác giả khác (GPhuoc, chưa có giấy phép): bản gốc và bản rút gọn chỉ dùng riêng, KHÔNG phát hành.
+# Bản gốc mod Trợ lý của tác giả khác (GPhuoc): không đưa lên repo. Trợ Lý Gọn (mods/tro_ly_gon) được phát hành, có ghi công trong README.
 mods/van-kiep-tro-ly-main/
-mods/tro_ly_gon/
 
 # Gói cũ đặt nhầm chỗ; gói phát hành nằm ở dist/
-mods/*.zip
+mods/**/*.zip
+
+# Công cụ đóng gói (npm ci)
+node_modules/
+dist/*.thu-gon/
+dist/*.tmp.zip
 
 # Rác hệ thống
 Thumbs.db

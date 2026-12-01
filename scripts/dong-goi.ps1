@@ -96,6 +96,21 @@ if (Test-Path $js) {
 
 New-Item -ItemType Directory -Force $dist | Out-Null
 
+# ---- Thu gọn (mod.yaml có dòng "# dong-goi: thu-gon") ----
+# Mã nguồn trong mods/<id>/ giữ nguyên dạng đọc được; chỉ bản trong dist/ (ZIP, userscript) là bản thu gọn.
+$jsGoi = $js
+$thuMucTam = [IO.Path]::Combine($dist, "$Mod.thu-gon")
+if ((Test-Path $js) -and ((Doc $yaml) -match '(?m)^#\s*dong-goi:\s*thu-gon\s*$')) {
+  if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw "Cần Node.js để thu gọn main.js." }
+  if (-not (Test-Path ([IO.Path]::Combine($goc, 'node_modules', 'terser')))) { throw "Chưa cài terser: chạy 'npm ci' ở gốc repo." }
+  New-Item -ItemType Directory -Force $thuMucTam | Out-Null
+  $jsGoi = [IO.Path]::Combine($thuMucTam, 'main.js')
+  & node ([IO.Path]::Combine($goc, 'scripts', 'thu-gon.js')) $js $jsGoi "$Mod v$ver - source: https://github.com/$REPO/tree/$NHANH/mods/$Mod"
+  if ($LASTEXITCODE -ne 0) { throw "Thu gọn thất bại." }
+  & node --check $jsGoi
+  if ($LASTEXITCODE -ne 0) { throw "Bản thu gọn lỗi cú pháp." }
+}
+
 # ---- ZIP ----
 # Windows và Linux nén ra byte khác nhau dù nội dung y hệt. Nén ra file tạm, nếu nội dung bên trong
 # trùng ZIP cũ thì giữ ZIP cũ, để không sinh commit thừa (nhất là commit của GitHub Actions).
@@ -112,7 +127,7 @@ function DauVanZip([string]$p) {
   } finally { $z.Dispose() }
 }
 $tep = @($yaml)
-if (Test-Path $js) { $tep += $js }
+if (Test-Path $js) { $tep += $jsGoi }
 $zipTam = [IO.Path]::Combine($dist, "$Mod.tmp.zip")
 if (Test-Path $zipTam) { Remove-Item $zipTam -Confirm:$false }
 Compress-Archive -Path $tep -DestinationPath $zipTam
@@ -146,7 +161,7 @@ if (Test-Path $js) {
     '// ==/UserScript=='
   ) -join "`n"
   Ghi $metaJs ($header + "`n")
-  Ghi $userJs ($header + "`n`n" + (Doc $js))
+  Ghi $userJs ($header + "`n`n" + (Doc $jsGoi))
 }
 
 # ---- Báo cáo ----
@@ -157,6 +172,7 @@ try {
   $z.Entries | ForEach-Object { Write-Host ("  zip: {0}  {1} byte" -f $_.FullName, $_.Length) }
 } finally { $z.Dispose() }
 if (Test-Path $userJs) { Write-Host ("  userscript: dist/$Mod.user.js  {0} byte" -f (Get-Item $userJs).Length) }
+if (Test-Path $thuMucTam) { Remove-Item $thuMucTam -Recurse -Force -Confirm:$false }
 
 # ---- Ký cho bộ tự cập nhật ----
 if ($Ky) {

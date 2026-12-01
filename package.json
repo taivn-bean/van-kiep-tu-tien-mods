@@ -1,0 +1,8 @@
+{
+  "name": "van-kiep-tu-tien-mods",
+  "private": true,
+  "description": "Công cụ đóng gói mod (thu gọn main.js bằng terser cho mod có dòng '# dong-goi: thu-gon' trong mod.yaml).",
+  "devDependencies": {
+    "terser": "5.51.4"
+  }
+}

@@ -28,6 +28,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Cài công cụ thu gọn (terser, phiên bản ghim trong package-lock.json)
+        run: npm ci --no-audit --no-fund
+
       - name: Nâng phiên bản (nếu cần) và đóng gói
         shell: pwsh
         env:

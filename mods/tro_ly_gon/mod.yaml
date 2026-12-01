@@ -1,0 +1,12 @@
+# Trợ Lý Gọn. Dựa trên "Vạn Kiếp Tu Tiên Tool · Trợ Lý" (xem README, mục Ghi công).
+# Không bật cùng mod Trợ Lý bản gốc (trùng biến toàn cục __vkx*).
+# dong-goi: thu-gon
+id: tro_ly_gon
+name: Trợ Lý Gọn
+version: 1.1.0
+api_version: 1
+author: Tai Nguyen Van
+description: |
+  Tự reroll tư chất, tự săn yêu, tự sự kiện, Dị bảo, và Đề xuất (đồ theo lưu phái, đường ngự linh).
+homepage: https://github.com/taivn-bean/van-kiep-tu-tien-mods
+script: main.js

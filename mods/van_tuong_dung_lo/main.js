@@ -3224,8 +3224,11 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '1.13.0';
+  var PHIEN_BAN = '1.13.1';
   var RELEASE_NOTES = [
+    { ban: '1.13.1', muc: [
+      'Gói cài (.zip) và userscript được thu gọn, nhẹ hơn khoảng 40%. Tính năng không đổi.'
+    ] },
     { ban: '1.13.0', muc: [
       'Nút + ngay cạnh thanh Lượt dung hợp để mua thêm lượt (bỏ mục Mua thêm lượt ở thẻ Lò).',
       'Thẻ Lò: khung thăng cấp hiện luôn hiệu lực của cấp sau (tỉ lệ thành, thiên tượng).',

@@ -3224,8 +3224,11 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '1.13.1';
+  var PHIEN_BAN = '1.13.2';
   var RELEASE_NOTES = [
+    { ban: '1.13.2', muc: [
+      'Điện thoại: nút Dung Lô chuyển vào bảng "Thêm" của thanh công cụ. Trước đó nút làm thanh tràn 2 hàng, đè lên đáy hộp thoại của game. Máy tính vẫn hiện trên thanh như cũ.'
+    ] },
     { ban: '1.13.1', muc: [
       'Gói cài (.zip) và userscript được thu gọn, nhẹ hơn khoảng 40%. Tính năng không đổi.'
     ] },
@@ -3502,12 +3505,17 @@
     }
     return tot;
   }
+  // Nút nằm trong khung "Thêm" (div.cong-cu-them) của thanh: máy tính khung này là display:contents (nút hiện thẳng trên thanh),
+  // điện thoại (≤ 700 px) nó là bảng mở bằng nút "Thêm". Không chèn thẳng vào thanh: trên điện thoại thanh là lưới 6 cột cố định,
+  // thêm nút thứ 7 làm thanh tràn 2 hàng, đè lên đáy các hộp thoại của game.
   function ganNutHud() {
     try {
       var doc = document, thanh = thanhCongCuChinh(doc);
       if (!thanh) return;
+      var cho = thanh.querySelector(':scope > .cong-cu-them');
+      if (!cho) { var cu = doc.getElementById(NUT_HUD_ID); if (cu) cu.remove(); return; }   // game đổi cấu trúc: thôi không chèn, mở lò qua menu Mod
       var nut = doc.getElementById(NUT_HUD_ID);
-      if (nut && nut.parentNode === thanh) { nut.setAttribute('aria-pressed', loDangMo ? 'true' : 'false'); nut.className = loDangMo ? 'dang-mo' : ''; return; }
+      if (nut && nut.parentNode === cho) { nut.setAttribute('aria-pressed', loDangMo ? 'true' : 'false'); nut.className = loDangMo ? 'dang-mo' : ''; return; }
       if (nut) nut.remove();
       nut = doc.createElement('button');
       nut.id = NUT_HUD_ID;
@@ -3518,9 +3526,12 @@
       icon.textContent = '鼎';
       nut.appendChild(icon);
       nut.appendChild(doc.createTextNode('Dung Lô'));
-      nut.addEventListener('click', function () { moLo(); });
-      var them = thanh.querySelector(':scope > button.chi-dt');
-      if (them) thanh.insertBefore(nut, them); else thanh.appendChild(nut);
+      nut.addEventListener('click', function () {
+        // Điện thoại: đóng bảng "Thêm" (bấm lại nút "Thêm" của game) rồi mở lò.
+        try { if (cho.classList.contains('mo')) { var nutThem = thanh.querySelector(':scope > button.chi-dt'); if (nutThem) nutThem.click(); } } catch (e) { /* bỏ qua */ }
+        moLo();
+      });
+      cho.insertBefore(nut, cho.firstChild);
     } catch (e) { /* bỏ qua: không có thanh công cụ thì thôi */ }
   }
   function theoDoiThanhCongCu() {

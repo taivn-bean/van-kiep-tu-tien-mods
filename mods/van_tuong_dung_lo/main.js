@@ -2212,9 +2212,13 @@
   var LINK_META = NGUON + MOD_ID + '.meta.js';
   var LINK_USERJS = NGUON + MOD_ID + '.user.js';
   var LINK_ZIP = NGUON + MOD_ID + '.zip';
+  var LINK_BAN = NGUON + MOD_ID + '.ban.json';   // kê khai bản phát hành ĐÃ KÝ
   var CHU_KY_KIEM = 30 * 60 * 1000;
+  // Khóa công khai kiểm chữ ký bản phát hành (khóa bí mật chỉ ở máy người làm mod, xem scripts/ky.js).
+  var KHOA_KY = { kty: 'EC', crv: 'P-256', x: 'DKDASs4NiWcDlp0huQj-cUUmJMeBfzCUOXu-BpoH1-A', y: 'jls2z_f9WhUT6PtkmiMbtfuXUWecyKb9Zfql862Mmz4' };
   // Chạy dưới Tampermonkey / Violentmonkey thì có GM_info; cài trong game (link / tệp) thì không.
-  var LA_USERSCRIPT = typeof GM_info !== 'undefined';
+  // Bản tải về chạy qua bộ nạp không thấy GM_info nên bộ nạp truyền qua window.__vtdlUserscript.
+  var LA_USERSCRIPT = typeof GM_info !== 'undefined' || !!window.__vtdlUserscript;
   var KT = { dangKiem: false, lanCuoi: 0, moiNhat: '', loi: '', daBao: '', nghe: [] };
   var tuKiemTam = null; // lựa chọn khi chưa vào kiếp (chưa lưu được vào save)
 
@@ -2259,11 +2263,12 @@
     if (typeof fetch !== 'function') { KT.loi = 'Trình duyệt không hỗ trợ kiểm tra.'; baoKT(); return; }
     KT.dangKiem = true;
     baoKT();
-    fetch(LINK_META + '?t=' + Date.now(), { cache: 'no-store', credentials: 'omit' })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
-      .then(function (t) {
-        var m = /@version\s+(\d+\.\d+\.\d+)/.exec(t);
-        if (!m) throw new Error('không đọc được số phiên bản');
+    fetch(LINK_BAN + '?t=' + Date.now(), { cache: 'no-store', credentials: 'omit' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) {
+        if (!j || j.id !== MOD_ID || !/^\d+\.\d+\.\d+$/.test(String(j.version))) throw new Error('kê khai bản phát hành không hợp lệ');
+        var m = [null, j.version];
+        KT.keKhai = j;
         KT.moiNhat = m[1];
         KT.loi = '';
         if (coBanMoi()) {
@@ -2285,6 +2290,96 @@
         baoKT();
       });
   }
+  /* ---- Tự cập nhật: tải bản đã ký, lưu trong trình duyệt, bộ nạp chạy bản đó ở lần tải trang sau ---- */
+  var LUU_P = 'mod:' + MOD_ID + ':';
+  function docLuu(k) { try { return localStorage.getItem(LUU_P + k); } catch (e) { return null; } }
+  function ghiLuu(k, v) { try { localStorage.setItem(LUU_P + k, v); return true; } catch (e) { return false; } }
+  function xoaLuu(k) { try { localStorage.removeItem(LUU_P + k); } catch (e) { /* bỏ qua */ } }
+  function banTaiDangLuu() {
+    try { var o = JSON.parse(docLuu('ban_tai') || 'null'); return o && o.ver ? o.ver : ''; } catch (e) { return ''; }
+  }
+  function hexCua(buf) {
+    return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  function base64Bytes(s) {
+    var bin = atob(s), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  // Tải mã bản mới theo kê khai, kiểm: kích thước, SHA-256, CHỮ KÝ, số phiên bản, cú pháp. Đạt hết mới lưu.
+  function taiVaKiemBanMoi(kk) {
+    var sub = window.crypto && window.crypto.subtle;
+    if (!sub) return Promise.reject(new Error('trình duyệt không có WebCrypto để kiểm chữ ký'));
+    if (!kk || kk.id !== MOD_ID || !kk.tep || !kk.sha256 || !kk.ky) return Promise.reject(new Error('kê khai thiếu thông tin'));
+    if (!/^ban\/[a-z0-9_]+\/\d+\.\d+\.\d+\.js$/.test(kk.tep)) return Promise.reject(new Error('đường dẫn bản mới lạ'));
+    var ma = '', bytes;
+    return fetch(NGUON + kk.tep, { cache: 'no-store', credentials: 'omit' })
+      .then(function (r) { if (!r.ok) throw new Error('tải mã: HTTP ' + r.status); return r.text(); })
+      .then(function (t) {
+        ma = t;
+        bytes = new TextEncoder().encode(ma);
+        if (bytes.length !== Number(kk.kichThuoc)) throw new Error('sai kích thước');
+        return sub.digest('SHA-256', bytes);
+      })
+      .then(function (h) {
+        if (hexCua(h) !== String(kk.sha256).toLowerCase()) throw new Error('sai mã băm SHA-256');
+        return sub.importKey('jwk', KHOA_KY, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+      })
+      .then(function (khoa) {
+        var td = new TextEncoder().encode(MOD_ID + '|' + kk.version + '|' + String(kk.sha256).toLowerCase());
+        return sub.verify({ name: 'ECDSA', hash: 'SHA-256' }, khoa, base64Bytes(kk.ky), td);
+      })
+      .then(function (dung) {
+        if (!dung) throw new Error('CHỮ KÝ KHÔNG HỢP LỆ, từ chối bản này');
+        // Ghép chuỗi để script đóng gói (thay dòng khai báo phiên bản) không khớp nhầm vào đây.
+        if (ma.indexOf('var ' + 'PHIEN_BAN' + " = '" + kk.version + "';") < 0) throw new Error('mã không đúng phiên bản ' + kk.version);
+        if (ma.indexOf('window.tuTienMods') < 0) throw new Error('mã thiếu điểm đăng ký mod');
+        new Function(ma); // chỉ kiểm cú pháp, không chạy
+        if (!ghiLuu('ban_tai', JSON.stringify({ ver: kk.version, sha256: kk.sha256, code: ma, ngay: Date.now() }))) {
+          throw new Error('trình duyệt không cho lưu bản tải về (bộ nhớ đầy hoặc bị chặn)');
+        }
+        xoaLuu('dang_thu');
+        if (docLuu('hong') === kk.version) xoaLuu('hong');
+        return kk.version;
+      });
+  }
+  function hoiTaiLai(tieuDe, noiDung) {
+    MOD.ui.confirm({ title: tieuDe, text: noiDung, ok: 'Tải lại trang' }).then(function (ok) {
+      if (ok) { try { location.reload(); } catch (e) { /* bỏ qua */ } }
+    });
+  }
+  function capNhatNgay() {
+    var kk = KT.keKhai;
+    if (!kk || !coBanMoi()) { MOD.ui.toast('Chưa có bản mới đã ký để cập nhật.'); return; }
+    MOD.ui.confirm({
+      title: 'Cập nhật lên v' + kk.version + '?',
+      text: 'Mod sẽ tải bản v' + kk.version + ' từ GitHub (taivn-bean/van-kiep-tu-tien-mods), kiểm chữ ký số rồi lưu trong trình duyệt. ' +
+        'Tải lại trang để dùng. Nếu bản mới lỗi khi khởi động, mod tự quay về bản đang cài (v' + banCai() + ').',
+      ok: 'Tải bản mới'
+    }).then(function (ok) {
+      if (!ok) return;
+      KT.dangTai = true; baoKT();
+      taiVaKiemBanMoi(kk).then(function (ver) {
+        KT.dangTai = false; KT.loiTai = ''; baoKT();
+        MOD.log('Đã tải và kiểm chữ ký bản v' + ver + '.');
+        hoiTaiLai('Đã tải bản v' + ver, 'Tải lại trang ngay để dùng bản mới? Nên tải lại lúc không dở việc (không giữa trận / sự kiện) để game kịp lưu.');
+      }, function (e) {
+        KT.dangTai = false; KT.loiTai = 'Không cập nhật được: ' + loiCua(e); baoKT();
+        MOD.log(KT.loiTai);
+        MOD.ui.toast(KT.loiTai);
+      });
+    });
+  }
+  function quayVeBanCai() {
+    xoaLuu('ban_tai');
+    xoaLuu('dang_thu');
+    baoKT();
+    hoiTaiLai('Đã bỏ bản tải về', 'Tải lại trang để chạy lại bản cài (v' + banCai() + ')?');
+  }
+  // Phiên bản người chơi cài (link / tệp / userscript), khác PHIEN_BAN khi đang chạy bản tải về.
+  function banCai() { return window.__vtdlBanCai || PHIEN_BAN; }
+  function dangChayBanTai() { return window.__vtdlNapTu === PHIEN_BAN; }
+
   // Gọi mỗi phút: đến hạn 30 phút và đang bật thì kiểm tra.
   function nhipKiemTra() {
     if (batTuKiem() && !KT.dangKiem && Date.now() - KT.lanCuoi >= CHU_KY_KIEM) kiemTraBanMoi(false);
@@ -2326,7 +2421,9 @@
       // --- Phiên bản ---
       w.appendChild(k('section', { title: 'Phiên bản' }));
       var kh = el(doc, 'div', 'vtdl-khung');
-      kh.appendChild(dong(doc, 'Đang dùng', tag(doc, 'v' + PHIEN_BAN, 'var(--ngoc-luc)')));
+      kh.appendChild(dong(doc, 'Đang dùng', hangTag(doc, tag(doc, 'v' + PHIEN_BAN, 'var(--ngoc-luc)'),
+        dangChayBanTai() ? el(doc, 'span', 'hud-phu', 'bản tự cập nhật') : null)));
+      if (dangChayBanTai()) kh.appendChild(dong(doc, 'Bản đã cài', 'v' + banCai()));
       kh.appendChild(dong(doc, 'Cách cài', LA_USERSCRIPT ? 'Userscript (Tampermonkey / Violentmonkey)' : 'Trong game (link hoặc tệp)'));
       var moiNode;
       if (KT.dangKiem) moiNode = el(doc, 'span', 'hud-phu', 'Đang kiểm tra…');
@@ -2349,11 +2446,50 @@
         onClick: function () { kiemTraBanMoi(true); }
       }));
       w.appendChild(hang);
-      w.appendChild(el(doc, 'p', 'hud-phu', 'Khi bật, mod chỉ đọc số phiên bản trong file .meta.js trên GitHub (taivn-bean/van-kiep-tu-tien-mods), không gửi dữ liệu nào. ' +
-        'Mod không tự cài được bản mới: có bản mới thì báo và hướng dẫn cập nhật ở dưới.'));
+      w.appendChild(el(doc, 'p', 'hud-phu', 'Mod đọc kê khai bản phát hành đã ký trên GitHub (taivn-bean/van-kiep-tu-tien-mods), không gửi dữ liệu nào. ' +
+        'Chỉ bản có chữ ký số đúng mới được tải về; bạn luôn được hỏi trước khi cập nhật.'));
+
+      // --- Tự cập nhật trong game ---
+      var tbTai = el(doc, 'div', 'vtdl-cot');
+      var verLuu = banTaiDangLuu(), verHong = docLuu('hong');
+      if (coBanMoi() && verLuu !== KT.moiNhat) {
+        var kc = el(doc, 'div', 'vtdl-khung vtdl-noi-bat');
+        kc.appendChild(el(doc, 'b', null, 'Có bản mới v' + KT.moiNhat + (KT.keKhai && KT.keKhai.ngay ? ' (' + KT.keKhai.ngay + ')' : '')));
+        kc.appendChild(el(doc, 'p', 'hud-phu', 'Bấm để tải, kiểm chữ ký và lưu; sau đó tải lại trang. Lỗi khi khởi động thì tự quay về v' + banCai() + '.'));
+        var nc = el(doc, 'div', 'vtdl-hang');
+        nc.style.justifyContent = 'flex-start';
+        nc.appendChild(k('button', {
+          text: KT.dangTai ? 'Đang tải và kiểm…' : 'Cập nhật lên v' + KT.moiNhat, icon: 'download', kind: 'chinh', disabled: !!KT.dangTai,
+          onClick: capNhatNgay
+        }));
+        kc.appendChild(nc);
+        tbTai.appendChild(kc);
+      }
+      if (KT.loiTai) tbTai.appendChild(el(doc, 'div', 'vtdl-ly-do', KT.loiTai));
+      if (verLuu && verLuu !== PHIEN_BAN && verHong !== verLuu) {
+        var kl = el(doc, 'div', 'vtdl-hang');
+        kl.style.justifyContent = 'flex-start';
+        kl.appendChild(el(doc, 'span', 'vtdl-ok', 'Đã tải bản v' + verLuu + ', tải lại trang để dùng.'));
+        kl.appendChild(k('button', { text: 'Tải lại trang', icon: 'refresh', kind: 'nho', onClick: function () { try { location.reload(); } catch (e) { /* bỏ qua */ } } }));
+        tbTai.appendChild(kl);
+      }
+      if (verHong) {
+        var kh2 = el(doc, 'div', 'vtdl-hang');
+        kh2.style.justifyContent = 'flex-start';
+        kh2.appendChild(el(doc, 'span', 'vtdl-thieu', 'Bản tải về v' + verHong + ' lỗi khi khởi động nên đã quay về bản cài.'));
+        kh2.appendChild(k('button', { text: 'Cho thử lại', kind: 'nho', onClick: function () { xoaLuu('hong'); baoKT(); } }));
+        tbTai.appendChild(kh2);
+      }
+      if (dangChayBanTai() || verLuu) {
+        var kq2 = el(doc, 'div', 'vtdl-hang');
+        kq2.style.justifyContent = 'flex-start';
+        kq2.appendChild(k('button', { text: 'Quay về bản đã cài (v' + banCai() + ')', icon: 'undo', kind: 'nho', onClick: quayVeBanCai }));
+        tbTai.appendChild(kq2);
+      }
+      if (tbTai.children.length) { w.appendChild(k('section', { title: 'Tự cập nhật' })); w.appendChild(tbTai); }
 
       // --- Cách cập nhật ---
-      w.appendChild(k('section', { title: coBanMoi() ? 'Có bản mới v' + KT.moiNhat + ': cập nhật thế nào' : 'Cách cập nhật' }));
+      w.appendChild(k('section', { title: 'Cách cập nhật khác' }));
       var hd = el(doc, 'div', 'vtdl-khung' + (coBanMoi() ? ' vtdl-noi-bat' : ''));
       if (LA_USERSCRIPT || !coBanMoi()) {
         hd.appendChild(el(doc, 'b', null, 'Cài bằng userscript'));
@@ -2410,8 +2546,13 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '1.10.0';
+  var PHIEN_BAN = '1.11.0';
   var RELEASE_NOTES = [
+    { ban: '1.11.0', muc: [
+      'Tự cập nhật ngay trong game: thẻ Cập nhật có nút "Cập nhật lên vX". Mod tải bản mới từ GitHub, kiểm chữ ký số (chỉ nhận bản do tác giả ký), hỏi bạn rồi lưu trong trình duyệt; tải lại trang là dùng bản mới.',
+      'An toàn: bản tải về lỗi khi khởi động thì tự quay về bản đã cài; có nút "Quay về bản đã cài". Cài bản mới hơn qua link / userscript thì bản tải về tự bỏ.',
+      'Ô tự kiểm tra mỗi 30 phút giờ đọc kê khai bản phát hành đã ký.'
+    ] },
     { ban: '1.10.0', muc: [
       'Thêm thẻ Cập nhật: phiên bản đang dùng, bản mới nhất trên GitHub, cách cập nhật theo cách cài, link cài (nút chép) và lịch sử phiên bản.',
       'Ô "Tự kiểm tra bản mới mỗi 30 phút" (mặc định tắt). Khi bật, mod chỉ đọc số phiên bản từ GitHub; có bản mới thì báo, ô dock ghi "bản mới" và thẻ Cập nhật có dấu •.',
@@ -2687,12 +2828,60 @@
     capNhat();
     try { tuTien.subscribe(capNhat); } catch (e) { mod.log('Không theo dõi được trạng thái cho ô dock.'); }
     KT.nghe.push(capNhat);
+    // Bản tải về đã khởi động tới ready: bỏ cờ "đang thử" để bộ nạp không coi là lỗi.
+    if (dangChayBanTai()) {
+      xoaLuu('dang_thu');
+      mod.log('Đang chạy bản tự cập nhật v' + PHIEN_BAN + ' (bản đã cài: v' + banCai() + ').');
+    }
     // Tự kiểm tra bản mới (chỉ khi người chơi bật): lần đầu sau 10 giây, sau đó mỗi phút xét hạn 30 phút.
     try {
       setTimeout(nhipKiemTra, 10 * 1000);
       setInterval(nhipKiemTra, 60 * 1000);
     } catch (e) { mod.log('Không hẹn giờ kiểm tra bản mới được: ' + loiCua(e)); }
   }
+
+  /* ======================== Bộ nạp bản tự cập nhật ======================== */
+  // Chạy lúc nạp file (trước boot). Có bản tải về (đã kiểm chữ ký khi tải) MỚI HƠN bản cài thì chạy bản đó
+  // thay cho mã trong file này. An toàn:
+  //  - bản cài bằng hoặc mới hơn (người chơi đã cập nhật qua link / userscript) → bỏ bản tải về;
+  //  - bản tải về ném lỗi khi nạp → đánh dấu hỏng, chạy bản cài;
+  //  - 2 lần liền không khởi động tới ready (vd game tắt mod vì lỗi boot) → đánh dấu hỏng, chạy bản cài.
+  function napBanTai() {
+    if (window.__vtdlNapTu) return false;           // đang là bản tải về được nạp: không nạp lồng
+    var raw = docLuu('ban_tai');
+    if (!raw) return false;
+    var o;
+    try { o = JSON.parse(raw); } catch (e) { xoaLuu('ban_tai'); return false; }
+    if (!o || !o.ver || typeof o.code !== 'string') { xoaLuu('ban_tai'); return false; }
+    if (soSanhBan(o.ver, PHIEN_BAN) <= 0) { xoaLuu('ban_tai'); xoaLuu('dang_thu'); return false; }
+    if (docLuu('hong') === o.ver) return false;
+    var thu = (docLuu('dang_thu') || '').split('|');
+    var lan = thu[0] === o.ver ? (Number(thu[1]) || 0) : 0;
+    if (lan >= 2) {
+      ghiLuu('hong', o.ver); xoaLuu('dang_thu');
+      try { console.warn('[' + MOD_ID + '] Bản tải về v' + o.ver + ' không khởi động được 2 lần, quay về bản cài v' + PHIEN_BAN); } catch (e) { /* bỏ qua */ }
+      return false;
+    }
+    ghiLuu('dang_thu', o.ver + '|' + (lan + 1));
+    window.__vtdlNapTu = o.ver;
+    window.__vtdlBanCai = PHIEN_BAN;
+    window.__vtdlUserscript = LA_USERSCRIPT;
+    var dem = (window.tuTienMods || []).length;
+    try {
+      new Function(o.code)();
+    } catch (e) {
+      ghiLuu('hong', o.ver); xoaLuu('dang_thu');
+      window.__vtdlNapTu = undefined;
+      try { console.error('[' + MOD_ID + '] Bản tải về v' + o.ver + ' lỗi khi nạp, chạy bản cài', e); } catch (e2) { /* bỏ qua */ }
+      return false;
+    }
+    // Bản tải về phải tự đăng ký; nếu không thì coi như hỏng và chạy bản cài.
+    var dk = window.tuTienMods || [];
+    var daDangKy = dk.length > dem || Array.prototype.some.call(dk, function (m) { return m && m.id === MOD_ID && m.version === o.ver; });
+    if (!daDangKy) { ghiLuu('hong', o.ver); xoaLuu('dang_thu'); window.__vtdlNapTu = undefined; return false; }
+    return true;
+  }
+  if (napBanTai()) return;
 
   (window.tuTienMods = window.tuTienMods || []).push({
     id: MOD_ID,

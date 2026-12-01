@@ -44,6 +44,15 @@ Tiện ích tự kiểm tra và tải bản mới (mặc định khoảng một 
 Nếu trước đó đã cài mod từ tệp, hãy gỡ bản đó rồi cài lại bằng link.
 Link có thể bị lưu đệm vài phút sau khi có bản mới. Nếu vẫn báo "Đã là bản mới nhất" thì chờ một lát rồi thử lại.
 
+### Tự cập nhật ngay trong game (mọi cách cài)
+
+Từ bản 1.11.0, mở lò → thẻ **Cập nhật**:
+
+- **Ô "Tự kiểm tra bản mới mỗi 30 phút":** mặc định tắt. Bật thì mod tự xem có bản mới không.
+- **Nút "Cập nhật lên vX":** mod tải bản mới từ repo này, **kiểm chữ ký số** (chỉ nhận bản do tác giả ký), hỏi bạn rồi lưu trong trình duyệt. Tải lại trang là dùng bản mới.
+- **Khi bản mới lỗi lúc khởi động:** mod tự quay về bản đã cài. Có nút "Quay về bản đã cài" nếu muốn bỏ bản tải về.
+- **Khi cài bản mới hơn qua link / userscript:** bản tải về tự được bỏ.
+
 ## Phát hành bản mới (cho người làm mod)
 
 Việc phát hành đã được tự động bằng GitHub Actions ([.github/workflows/phat-hanh.yml](.github/workflows/phat-hanh.yml)). Mỗi lần push lên `main` có sửa trong `mods/`:
@@ -56,12 +65,21 @@ Việc phát hành đã được tự động bằng GitHub Actions ([.github/wo
 # Sửa nhỏ: chỉ cần sửa mã rồi đẩy lên, Actions lo phần còn lại.
 git add -A; git commit -m "Sửa ..."; git push
 
-# Bản lớn: tự đặt version và viết release note (thêm mục vào RELEASE_NOTES trong main.js) trước khi đẩy.
-./scripts/dong-goi.ps1 -Version 1.10.0
-git add -A; git commit -m "Vạn Tượng Dung Lô 1.10.0"; git push
+# Bản lớn: tự đặt version, viết release note (thêm mục vào RELEASE_NOTES trong main.js) và KÝ trước khi đẩy.
+# -Ky tạo dist/<id>.ban.json + dist/ban/<id>/<ver>.js đã ký cho bộ tự cập nhật trong game.
+./scripts/dong-goi.ps1 -Version 1.12.0 -Ky
+git add -A; git commit -m "Vạn Tượng Dung Lô 1.12.0"; git push
 
 # Actions sẽ commit thêm bản đóng gói, nhớ kéo về trước khi sửa tiếp:
 git pull
 ```
 
 Luôn giữ nguyên tên file trong `dist/` để link cài không đổi.
+
+### Khóa ký
+
+- **Tạo một lần:** `node scripts/tao-khoa.js`. Khóa **bí mật** lưu ở `~/.van-kiep-mods/khoa-ky-rieng.pem`, ngoài repo, không commit, không đưa lên GitHub Actions. Hãy sao lưu khóa này.
+- **Khóa công khai** nằm trong `KHOA_KY` ở `main.js`.
+- **Bản do Actions tự nâng** (sửa nhỏ, không chạy `-Ky`) không có chữ ký, nên bộ tự cập nhật trong game bỏ qua. Người chơi vẫn nhận các bản đó qua userscript / "Kiểm bản mới".
+- **Mất khóa bí mật:** tạo khóa mới, cập nhật `KHOA_KY`, rồi phát hành qua link / userscript. Bản tự cập nhật cũ chỉ tin khóa cũ.
+- **Bản đã phát hành trong `dist/ban/` không được sửa.** Muốn sửa thì nâng version.

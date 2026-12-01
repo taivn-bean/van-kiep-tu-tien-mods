@@ -21,7 +21,8 @@ param(
   [string]$Mod = 'van_tuong_dung_lo',
   [string]$Version = '',
   [switch]$TangBanVa,
-  [switch]$TuGhiChu
+  [switch]$TuGhiChu,
+  [switch]$Ky   # ký bản phát hành cho bộ tự cập nhật (cần khóa bí mật trên máy, xem scripts/ky.js)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,7 +60,9 @@ if ($Version) {
   Ghi $yaml ([regex]::Replace((Doc $yaml), '(?m)^version:\s*.*$', "version: $Version"))
   if (Test-Path $js) {
     $nd = Doc $js
-    if ($nd -match "var PHIEN_BAN = '") { Ghi $js ([regex]::Replace($nd, "var PHIEN_BAN = '[^']*';", "var PHIEN_BAN = '$Version';")) }
+    # Chỉ thay DÒNG khai báo (đầu dòng), không đụng chuỗi có chữ "var PHIEN_BAN" ở chỗ khác trong mã.
+    $mauKhai = '(?m)^([ \t]*)var PHIEN_BAN = ''[0-9.]*'';'
+    if ($nd -match $mauKhai) { Ghi $js ([regex]::Replace($nd, $mauKhai, ('${1}var PHIEN_BAN = ''' + $Version + ''';'))) }
   }
   Write-Host "Phiên bản: $verCu -> $Version"
 }
@@ -85,7 +88,7 @@ if ((Test-Path $js) -and (Get-Command node -ErrorAction SilentlyContinue)) {
   if ($LASTEXITCODE -ne 0) { throw "main.js lỗi cú pháp, dừng đóng gói." }
 }
 if (Test-Path $js) {
-  $mJs = [regex]::Match((Doc $js), "var PHIEN_BAN = '([^']*)';")
+  $mJs = [regex]::Match((Doc $js), '(?m)^[ \t]*var PHIEN_BAN = ''([0-9.]*)'';')
   if ($mJs.Success -and $mJs.Groups[1].Value -ne $ver) {
     throw "Phiên bản lệch: mod.yaml=$ver, main.js=$($mJs.Groups[1].Value). Chạy lại với -Version."
   }
@@ -154,3 +157,9 @@ try {
   $z.Entries | ForEach-Object { Write-Host ("  zip: {0}  {1} byte" -f $_.FullName, $_.Length) }
 } finally { $z.Dispose() }
 if (Test-Path $userJs) { Write-Host ("  userscript: dist/$Mod.user.js  {0} byte" -f (Get-Item $userJs).Length) }
+
+# ---- Ký cho bộ tự cập nhật ----
+if ($Ky) {
+  & node ([IO.Path]::Combine($goc, 'scripts', 'ky.js')) $Mod
+  if ($LASTEXITCODE -ne 0) { throw "Ký thất bại." }
+}

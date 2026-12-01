@@ -1,0 +1,10 @@
+# Bản phát hành phải giữ nguyên từng byte: chữ ký số và SHA-256 tính trên đúng nội dung này.
+dist/** -text
+
+# Mã nguồn luôn xuống dòng LF (đồng nhất giữa Windows và GitHub Actions).
+*.js text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.ps1 text eol=lf
+*.yml text eol=lf

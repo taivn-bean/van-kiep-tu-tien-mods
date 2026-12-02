@@ -2,7 +2,7 @@
  * Mod cho Vạn Kiếp Tu Tiên (apiVersion 1): cài file .zip ở Cấu hình → Mods.
  * Toàn bộ phép tính gọi lõi game qua window.tuTien.core (tên hàm gốc, không dò regex). */
 (function () { // bọc để Nạp lại nhiều lần không báo khai báo trùng
-var PHIEN_BAN = '1.2.0';
+var PHIEN_BAN = '1.3.0';
 (window.tuTienMods ??= []).push({
   id: 'tro_ly_gon',
   name: 'Trợ Lý Gọn',
@@ -5394,6 +5394,9 @@ var PHIEN_BAN = '1.2.0';
     const tomThuong = () => { const x = AU.cfg.san; return 'Đan ' + (x.danThuong !== false ? '✓' : '✗') + ' · Dưỡng ' + (x.duong ? '✓' : '✗'); };
     const tomChay = () => { const x = AU.cfg.san, p = auPhiCfg(); return 'KH <' + x.rut + '% · SK ' + (x.sks === true ? 'tự chọn' : x.sk !== false ? 'tự xử' : 'dừng') + ' · phí ' + (p.tu ? '≤' + soGon(p.tran) : '✗'); };
     body.innerHTML = `
+    <div class="vk-card" id="asy-tua"><h3>Trận của game${tip('Khi nút Auto trong trận của game (hoặc Auto Săn của Tool) đang chạy, tự tua hiệu ứng để ra đòn liên tục. Nhanh hơn nhiều so với tốc độ ×5; kết quả trận và nhật ký trận không đổi.')}</h3>
+      ${swRow('vkx-tua', '⏩ Tua hiệu ứng khi Auto', TUA, 'Tắt thì trận chạy hiệu ứng như thường.')}
+    </div>
     <div class="vk-card" id="asy-main"><h3>Săn yêu${tip(gioiThieu)}</h3>
       ${auMauHtml(c.mau)}
       ${auGiaiSel(c)}
@@ -5433,6 +5436,7 @@ var PHIEN_BAN = '1.2.0';
       ${thuGon('🔎 Sức & nơi săn', '', '<button class="vk-btn sec" id="au-chk" style="margin:4px 0">Xem</button><div id="au-info"></div>')}
     </div>`;
     auBind('san');
+    { const t = body.querySelector('#vkx-tua'); if (t) t.addEventListener('change', (e) => { e.stopPropagation(); tuaBat(t.checked); }); }
     { // tóm tắt trên tiêu đề mục thu gọn đổi theo ô vừa sửa; khung Nguyên liệu chỉ hiện khi Cách săn = Nguyên liệu
       const main = body.querySelector('#asy-main');
       if (main) main.addEventListener('change', () => {
@@ -5458,6 +5462,33 @@ var PHIEN_BAN = '1.2.0';
       } catch (e) { box.innerHTML = errBox(e); }
     };
   }
+  // ── Tua hiệu ứng trận (Trợ Lý Gọn 1.3): khi nút Auto trong trận của game (hoặc Auto của Tool) đang chạy, bấm ngay lớp tua
+  // ".fx-chan" mà game hiện trong lúc chạy hiệu ứng (người chơi bấm vào trận cũng tua được như vậy). Game chờ hiệu ứng xong mới ra
+  // đòn tiếp, nên tua thì Auto đánh nhanh hơn nhiều; kết quả trận và nhật ký trận không đổi. Lưu ở localStorage 'vkx_tua_tran'.
+  var TUA_KEY = 'vkx_tua_tran';
+  var TUA = false;
+  try { TUA = localStorage.getItem(TUA_KEY) === '1'; } catch (e) { TUA = false; }
+  var tuaHen = 0, tuaDangNghe = false;
+  function tuaGameAuto() {
+    if (document.querySelector('.hud-tran .combat-automation-nut button[aria-label="Dừng tự chiến đấu"]')) return true;
+    try { const o = JSON.parse(localStorage.getItem('tu-tien:combat-automation') || 'null'); return !!(o && o.enabled); } catch (e) { return false; }
+  }
+  function tuaToolAuto() { try { return !!(AU.run && AU.run.running); } catch (e) { return false; } }
+  function tuaKiem() {
+    tuaHen = 0;
+    if (!TUA) return;
+    const chan = document.querySelector('.hud-tran .fx-chan');
+    if (!chan || !(tuaGameAuto() || tuaToolAuto())) return;
+    try { chan.click(); } catch (e) { /* bỏ qua */ }
+  }
+  const tuaObs = new MutationObserver(() => { if (TUA && !tuaHen) tuaHen = requestAnimationFrame(tuaKiem); });
+  function tuaBat(on, khoiDong) {
+    TUA = !!on;
+    if (!khoiDong) { try { localStorage.setItem(TUA_KEY, TUA ? '1' : '0'); } catch (e) { /* bỏ qua */ } }
+    if (TUA && !tuaDangNghe && document.body) { tuaObs.observe(document.body, { childList: true, subtree: true }); tuaDangNghe = true; tuaKiem(); }
+    else if (!TUA && tuaDangNghe) { tuaObs.disconnect(); tuaDangNghe = false; if (tuaHen) { cancelAnimationFrame(tuaHen); tuaHen = 0; } }
+  }
+  if (document.body) tuaBat(TUA, true); else document.addEventListener('DOMContentLoaded', () => tuaBat(TUA, true), { once: true });
   const lpCore = (mod, name) => { try { return TT.core[mod][name]; } catch (e) { return undefined; } };
   const lpKey = (id) => { const f = lpCore('world/school', 'schoolKey'); return typeof f === 'function' ? f(id) : String(id).replace(/^school\./, ''); };
   // ═══════════════ ĐỀ XUẤT (Trợ Lý Gọn) ═══════════════

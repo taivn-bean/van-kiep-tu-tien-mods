@@ -15,7 +15,8 @@ if (!vao || !ra) { console.error('Dùng: node scripts/thu-gon.js <vào> <ra> [d�
     ecma: 2021,
     compress: { passes: 2 },
     mangle: true,                       // chỉ tên cục bộ; mã bọc trong IIFE nên không đụng biến toàn cục
-    format: { comments: false, ascii_only: false, preamble: dau ? '/*! ' + dau.replace(/\*\//g, '') + ' */' : undefined }
+    format: { comments: 'some',   // giữ chú thích /*! ... */ (ghi công giấy phép thư viện nhúng)
+                ascii_only: false, preamble: dau ? '/*! ' + dau.replace(/\*\//g, '') + ' */' : undefined }
   });
   if (!kq || typeof kq.code !== 'string' || !kq.code) throw new Error('terser không trả mã');
   fs.writeFileSync(ra, kq.code + '\n', 'utf8');

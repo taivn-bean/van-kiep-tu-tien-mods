@@ -1,0 +1,11 @@
+# dong-goi: thu-gon
+id: bach_khoa
+name: Bách Khoa Vật Phẩm
+version: 1.0.0
+api_version: 1
+author: Tai Nguyen Van
+description: |
+  Tra cứu mọi vật phẩm: tìm theo tên (không cần dấu), lọc loại / phẩm / hệ / ngự linh,
+  xem thẻ vật phẩm, biết món nào đang có trong túi, ghim món muốn săn.
+homepage: https://github.com/taivn-bean/van-kiep-tu-tien-mods
+script: main.js

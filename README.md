@@ -9,6 +9,7 @@ Mod cho game web [Vạn Kiếp Tu Tiên](https://van-kiep-tu-tien.vuhaiquan2k1.w
 | **Vạn Tượng Dung Lô** | Lò dung hợp: 3 vật cùng phẩm ra 1 vật phẩm cao hơn, dung hợp / cắn nuốt ngự linh, thăng cấp lò | `https://raw.githubusercontent.com/taivn-bean/van-kiep-tu-tien-mods/main/dist/van_tuong_dung_lo.zip` |
 | **Trợ Lý Gọn** | Đề xuất lưu phái, đồ và đường ngự linh hợp linh căn; tự reroll tư chất, săn yêu, sự kiện; Dị bảo | `https://raw.githubusercontent.com/taivn-bean/van-kiep-tu-tien-mods/main/dist/tro_ly_gon.zip` |
 | **Đồng Bộ Save** | Đồng bộ save giữa các máy: chơi ở PC, mở Chrome / điện thoại là lấy được bản mới nhất | `https://raw.githubusercontent.com/taivn-bean/van-kiep-tu-tien-mods/main/dist/dong_bo_save.zip` |
+| **Bách Khoa Vật Phẩm** | Tra cứu mọi vật phẩm: tìm không cần dấu, lọc loại / phẩm / hệ / ngự linh, xem thẻ vật phẩm, ghim món muốn săn | `https://raw.githubusercontent.com/taivn-bean/van-kiep-tu-tien-mods/main/dist/bach_khoa.zip` |
 
 ## Cách cài
 
@@ -31,9 +32,10 @@ Mod cho game web [Vạn Kiếp Tu Tiên](https://van-kiep-tu-tien.vuhaiquan2k1.w
 
 Mở từ menu Mod hoặc nút **Dung Lô** trên thanh công cụ. Bấm **?** trong lò để xem hướng dẫn đầy đủ.
 
-- **Vật phẩm / Hàng loạt / Liên hoàn:** bỏ 3 vật cùng loại, cùng phẩm, trả linh thạch → ra 1 vật phẩm kế tiếp. Thất bại nhiều lần thì được bảo đảm thành.
+- **Vật phẩm / Hàng loạt / Liên hoàn:** bỏ 3 vật cùng loại, cùng phẩm, trả linh thạch (30% giá nguyên liệu, có mức sàn) → ra 1 vật phẩm kế tiếp. Bại 2 lần liền thì lần sau chắc thành; nguyên liệu phẩm Thiên trở lên nổ lò là mất cả 3.
 - **Ngự linh / Cắn nuốt / Tẩy dòng:** tăng huyết mạch, học chiêu / đặc tính / dòng từ con hiến tế, xóa dòng xấu.
-- **Lò:** thăng cấp để tăng tỉ lệ thành và thiên tượng. Cấp lò giữ qua mọi kiếp.
+- **Lò:** thăng cấp để tăng tỉ lệ thành và thiên tượng. Mỗi kiếp bắt đầu lại lò Phàm.
+- **Sổ:** món nào luyện ra lần đầu được ghi sổ và cộng điểm (đủ bộ thưởng thêm); điểm đổi lấy món hiếm "chỉ khai bảo". Sổ và điểm giữ qua mọi kiếp.
 - **Lượt:** mỗi năm hồi 1 lượt; nút **+** cạnh thanh lượt để mua thêm.
 
 ### Trợ Lý Gọn
@@ -59,7 +61,17 @@ Sau đó mod tự đẩy save lên mỗi 5 phút và khi đóng tab. Mở game �
 - Mở 2 máy cùng lúc: máy giữ bản cũ không tự ghi đè bản mới hơn, mod sẽ hỏi bạn chọn.
 - Quên mật khẩu đồng bộ thì không mở được bản trên mây. Kiếp Tuyệt Mệnh không đồng bộ.
 
+### Bách Khoa Vật Phẩm
+
+Menu Mod → **Bách Khoa Vật Phẩm** → **Mở Bách Khoa**.
+
+- Gõ tên hoặc mô tả, không cần dấu ("kiem" ra "Kiếm").
+- Lọc theo loại, hệ, ngự linh, phẩm (chọn nhiều phẩm cùng lúc), chỉ món **có trong túi** hoặc **đã ghim**.
+- Bấm vào món để xem thẻ vật phẩm của game. Bấm 📌 để ghim món muốn săn (cần đang trong một kiếp).
+
 ## Ghi công
+
+Bách Khoa Vật Phẩm dùng [Preact](https://github.com/preactjs/preact) (giấy phép MIT) và [htm](https://github.com/developit/htm) (giấy phép Apache-2.0) của Jason Miller, nhúng sẵn trong mod. Văn bản giấy phép: [licenses/](licenses/).
 
 Trợ Lý Gọn rút gọn và sửa lại từ mod **"Vạn Kiếp Tu Tiên Tool · Trợ Lý"** của **Minhndt3** và **Shgphuoc** ([GPhuoc/van-kiep-tro-ly](https://github.com/GPhuoc/van-kiep-tro-ly)). Phần lõi tính toán là của các tác giả này. Repo gốc chưa công bố giấy phép; nếu tác giả gốc không muốn bản này được phát hành, mình sẽ gỡ.
 

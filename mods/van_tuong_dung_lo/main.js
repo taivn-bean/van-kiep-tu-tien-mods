@@ -5,8 +5,11 @@
  * Ba thẻ:
  *  - Vật phẩm : 3 vật CÙNG LOẠI, CÙNG PHẨM (mọi loại trừ Lệnh bài) + linh thạch → 1 vật ngẫu nhiên phẩm kế tiếp.
  *               Chọn như TÚI đồ. Vật khóa / đang lắp / trang bị không bỏ vào lò được.
- *               Tỉ lệ: Phàm 100%, mỗi phẩm cao hơn giảm 10%. Thất bại mất nguyên liệu + linh thạch, nhưng
- *               lần kế tiếp ở CÙNG PHẨM chắc chắn thành (pity lưu riêng theo phẩm).
+ *               Tỉ lệ: Phàm 100%, mỗi phẩm cao hơn giảm 10%. Phí = max(sàn theo phẩm, 30% tổng giá 3 món) × định hướng.
+ *               Thất bại mất linh thạch (+ nguyên liệu: dưới Thiên 50%, từ Thiên 100%); bại 2 lần LIỀN ở CÙNG PHẨM
+ *               thì lần kế chắc chắn thành (đếm riêng theo phẩm).
+ *  - Sổ       : món lần đầu ra từ lò vật phẩm được ghi sổ (xuyên kiếp) và cộng điểm; đủ bộ (loại × phẩm) thưởng thêm.
+ *               Điểm đổi lấy món "chỉ khai bảo" (tag chi_khai_bao).
  *  - Hàng loạt: chọn nhóm loại + phẩm, khai N lò liền (mỗi lò 3 vật rẻ nhất, 1 lượt, tung riêng, pity nối tiếp).
  *  - Ngự linh : 2 con cùng loại, cùng huyết mạch, cùng giống → con chính lên 1 bậc huyết mạch; con kia mất.
  *               Thành hay bại, con chính đều suy yếu (trọng thương) và tu vi tụt 1 giai; con hiến tế luôn mất.
@@ -81,7 +84,10 @@
   // --- Cắn nuốt ngự linh (theo luật Thôn phệ của game) ---
   var SO_HIEN_TE_NUOT = 2;
   var SO_THUC_AN_NUOT = 1;
-  var TI_LE_GIU_NGUYEN_LIEU = 0.5; // lò vật phẩm thất bại: 50% chỉ mất linh thạch, giữ nguyên liệu
+  var TI_LE_GIU_NGUYEN_LIEU = 0.5; // lò vật phẩm thất bại (nguyên liệu dưới PHAM_NO_MAT_HET): 50% chỉ mất linh thạch, giữ nguyên liệu
+  var PHAM_NO_MAT_HET = 5;         // 1.16.0: nguyên liệu Thiên phẩm trở lên nổ lò thì mất cả 3 món
+  var PITY_CAN = 2;                // 1.16.0: bại liền chừng này lần ở cùng phẩm thì lần sau chắc thành (lò vật phẩm)
+  var TI_LE_PHI_GIA = 0.3;         // 1.16.0: phí lò vật phẩm = max(sàn BAC[pham].phi, 30% tổng giá 3 món) × định hướng
   var DONG_TOI_DA = 4;          // số dòng tối đa của một con (game: 4)
   var DONG_BAC_GOP_TOI_DA = 3;  // gộp dòng cùng bậc chỉ lên tới bậc 3 (Thiên), như game
   var CHIEU_BAC_TOI_DA = 3;     // bậc chiêu tối đa (game: 3)
@@ -204,13 +210,14 @@
   var loDangMo = null;
 
   var UI = {
-    tab: 'vat', tabVat: 'don', tabNgu: 'ngu', moNhatKy: false, moLichSu: false, moCachCap: null,
+    tab: 'vat', tabVat: 'don', tabNgu: 'ngu', tabSo: 'bo', moNhatKy: false, moLichSu: false, moCachCap: null,
     lo: [], he: '', nl: '', loai: TAT_CA, pham: TAT_CA, tim: '', chiHopLe: false, moBang: false,
     loat: { nhom: '', so: 1 },
     ngu: { chinh: '', phu: [] },
     nuot: { chinh: '', phu: [], chon: '', thay: '', an: [] },
     tay: { chinh: '', phu: [], chon: '' },
-    locNgu: { loai: TAT_CA, tim: '', tatCa: false }
+    locNgu: { loai: TAT_CA, tim: '', tatCa: false },
+    so: { loai: '', mo: '', pham: TAT_CA }
   };
 
   /* ======================== Tiện ích chung ======================== */
@@ -320,10 +327,105 @@
     return dem;
   }
 
-  /* ---- Cấp lò (xuyên kiếp), thiên tượng, nhật ký ---- */
+  /* ---- Phí lò vật phẩm, nổ lò (1.16.0) ---- */
+  // Tổng giá (gia > 0) của các món bỏ vào lò.
+  function tongGiaNl(content, ids) {
+    var t = 0;
+    (ids || []).forEach(function (id) { var it = content.items.get(id); var g = Number(it && it.gia) || 0; if (g > 0) t += g; });
+    return t;
+  }
+  // Phí 1 lò (dùng chung action + UI): max(sàn theo phẩm, 30% tổng giá) × định hướng.
+  function phiLo(content, ids, pham, he, nl) {
+    var san = BAC[pham] ? BAC[pham].phi : 0;
+    return Math.max(san, Math.round(TI_LE_PHI_GIA * tongGiaNl(content, ids))) * heSoDinhHuong(he, nl);
+  }
+  // Tỉ lệ mất nguyên liệu khi nổ lò.
+  function tiLeMatNl(pham) { return pham >= PHAM_NO_MAT_HET ? 1 : 1 - TI_LE_GIU_NGUYEN_LIEU; }
+  // Chip ngắn: "Nổ: 50% mất NL" / "Nổ: mất cả 3 NL".
+  function chuoiNo(pham) {
+    return pham >= PHAM_NO_MAT_HET ? 'Nổ: mất cả ' + SO_NGUYEN_LIEU + ' NL' : 'Nổ: ' + Math.round(tiLeMatNl(pham) * 100) + '% mất NL';
+  }
+  // Số lần thành kỳ vọng của n lò liền ở cùng phẩm, tỉ lệ p, đang bại liền c0 lần (bảo đảm khi đếm ≥ PITY_CAN).
+  function kyVongThanh(p, c0, n) {
+    var pc = [], e = 0, c;
+    for (c = 0; c <= PITY_CAN; c++) pc[c] = 0;
+    pc[Math.min(PITY_CAN, Math.max(0, c0 || 0))] = 1;
+    for (var i = 0; i < n; i++) {
+      var moi = [];
+      for (c = 0; c <= PITY_CAN; c++) moi[c] = 0;
+      for (c = 0; c <= PITY_CAN; c++) {
+        if (!pc[c]) continue;
+        var q = c >= PITY_CAN ? 1 : p;
+        e += pc[c] * q;
+        moi[0] += pc[c] * q;
+        if (q < 1) moi[Math.min(PITY_CAN, c + 1)] += pc[c] * (1 - q);
+      }
+      pc = moi;
+    }
+    return e;
+  }
+
+  /* ---- Sổ thành tựu (1.16.0, xuyên kiếp) ---- */
+  // Điểm khi món lần đầu ra từ lò, theo phẩm món ra: Hoàng 1 · Huyền 2 · Địa 4 · Thiên 8 · Tiên 15 · Thần 30.
+  var DIEM_SO = [0, 0, 1, 2, 4, 8, 15, 30];
+  var THUONG_BO = 0.5;                                     // đủ bộ: +50% tổng điểm của bộ (làm tròn lên)
+  var GIA_DOI = [0, 20, 40, 80, 150, 300, 600, 1200];      // giá điểm đổi món chỉ khai bảo, theo phẩm món
+  var TAG_DOI = ['chi_khai_bao'];
+  // Sổ lưu id rút gọn (bỏ tiền tố 'item.') để gói dữ liệu nhỏ: ~1.600 món × ~20 byte ≈ 33 KB (meta và bản sao trong kiếp mỗi nơi 1 lần).
+  function khoaSo(id) { id = String(id); return id.indexOf('item.') === 0 ? id.slice(5) : id; }
+  function coTrongSo(so, id) { return !!(so && so[khoaSo(id)]); }
+  function diemBo(soMon, pham) { return Math.ceil(THUONG_BO * soMon * (DIEM_SO[pham] || 0)); }
+  function diemCon(m) { return Math.max(0, (Number(m && m.diemTong) || 0) - (Number(m && m.diemDung) || 0)); }
+  // Chỉ mục mọi bộ (loại × phẩm ra 2..7) lò vật phẩm ra được, cache theo content.items như khoThanhPham.
+  // Bỏ bộ không có nguyên liệu hợp lệ ở phẩm dưới (không thể luyện ra).
+  var cacheSo = { src: null, v: null };
+  function chiMucSo(content) {
+    if (cacheSo.src === content.items && cacheSo.v) return cacheSo.v;
+    var coNl = {}, coRa = {};
+    content.items.forEach(function (it) {
+      if (!it || !TEN_LOAI[it.loai]) return;
+      var p = phamCua(it);
+      if (p <= PHAM_NGUYEN_LIEU_MAX && hopLeNguyenLieu(it, it.loai, p)) coNl[it.loai + ':' + p] = true;
+      if (p >= 2 && p <= PHAM_NGUYEN_LIEU_MAX + 1 && hopLeThanhPham(it, it.loai, p)) coRa[it.loai + ':' + p] = true;
+    });
+    var bo = {}, ds = [], tong = 0, theoLoai = {};
+    Object.keys(coRa).forEach(function (key) {
+      var i = key.lastIndexOf(':'), loai = key.slice(0, i), pham = Number(key.slice(i + 1));
+      if (!coNl[loai + ':' + (pham - 1)]) return;
+      var ids = khoThanhPham(content, loai, pham);
+      if (!ids.length) return;
+      bo[key] = { key: key, loai: loai, pham: pham, ids: ids };
+      ds.push(key);
+      (theoLoai[loai] = theoLoai[loai] || []).push(key);
+      tong += ids.length;
+    });
+    ds.sort(function (a, b) { return thuTuLoai(bo[a].loai) - thuTuLoai(bo[b].loai) || bo[a].pham - bo[b].pham; });
+    Object.keys(theoLoai).forEach(function (l) { theoLoai[l].sort(function (a, b) { return bo[a].pham - bo[b].pham; }); });
+    cacheSo = { src: content.items, v: { bo: bo, ds: ds, tong: tong, theoLoai: theoLoai } };
+    return cacheSo.v;
+  }
+  // Món đổi điểm được: tag chi_khai_bao, giá > 0, không thuộc, có giá điểm theo phẩm.
+  function laDoiDuoc(it) {
+    return !!it && typeof it.id === 'string' && it.id.indexOf('~') < 0 && coTag(it, TAG_DOI) &&
+      Number(it.gia) > 0 && !it.thuoc && !!GIA_DOI[phamCua(it)];
+  }
+  var cacheDoi = { src: null, ids: null };
+  function dsDoiDiem(content) {
+    if (cacheDoi.src === content.items && cacheDoi.ids) return cacheDoi.ids;
+    var ids = [];
+    content.items.forEach(function (it) { if (laDoiDuoc(it)) ids.push(it.id); });
+    ids.sort(function (a, b) {
+      var x = content.items.get(a), y = content.items.get(b);
+      return phamCua(x) - phamCua(y) || String(x.ten).localeCompare(String(y.ten), 'vi');
+    });
+    cacheDoi = { src: content.items, ids: ids };
+    return ids;
+  }
+
+  /* ---- Cấp lò (theo kiếp từ 1.16.0), thiên tượng, nhật ký ---- */
   var TEN_LO = ['', 'Phàm', 'Hoàng', 'Huyền', 'Địa', 'Thiên', 'Tiên', 'Thần'];
   var CAP_LO_MAX = 7;
-  // Điều kiện LÊN cấp i: tổng số lần khai lò (mọi thẻ, cộng dồn xuyên kiếp), linh thạch, 10 nguyên liệu phẩm i,
+  // Điều kiện LÊN cấp i: số lần khai lò (mọi thẻ, trong kiếp này), linh thạch, 10 nguyên liệu phẩm i,
   // và các nghề trong 4 nghề (đan, khí, phù, trận) đạt bậc theo `nghe`: mỗi phần tử là bậc cần của 1 nghề khác nhau,
   // xếp giảm dần (0 Đồ, 1 Sư, 2 Đại sư, 3 Tông, 4 Thánh). Vd [4, 4, 3] = 2 nghề Thánh + 1 nghề nữa từ Tông.
   var CAP_LO = [null, null,
@@ -386,15 +488,36 @@
     d.nhatKy.unshift({ n: Math.floor(Number(run.nam) || 0), k: loai, t: text, ok: !!thanh, p: pham || 0 });
     if (d.nhatKy.length > NHAT_KY_TOI_DA) d.nhatKy.length = NHAT_KY_TOI_DA;
   }
-  // Cộng 1 lần khai lò vào bộ đếm xuyên kiếp (để thăng cấp lò).
   // Game chỉ lưu dữ liệu kiếp (run) sau mỗi hành động của mod; dữ liệu xuyên kiếp (meta) chỉ được ghi khi hết kiếp / sang kiếp mới.
-  // Nên số lần khai lò, cấp lò, cài đặt tự kiểm được chép thêm vào dữ liệu kiếp (metaSao) và luôn gộp: số lần / cấp lấy số lớn hơn.
+  // Nên dữ liệu xuyên kiếp (cài đặt, sổ thành tựu, điểm) được chép thêm vào dữ liệu kiếp (metaSao) và luôn gộp.
+  // 1.16.0: cấp lò + số lần khai KHÔNG còn xuyên kiếp: nằm ở d.lo = { capLo, soLan } trong dữ liệu kiếp (xem layData);
+  // capLo / soLan cũ trong meta không còn được gộp (bỏ khi ghi meta) để kiếp mới luôn bắt đầu lò Phàm.
+  // Sổ thành tựu (1.16.0): so / boDaThuong gộp = hợp (chỉ thêm, không bớt); diemTong (đã kiếm) / diemDung (đã tiêu) gộp = lớn hơn.
+  var KHOA_TAP = ['so', 'boDaThuong'];
+  var KHOA_BO_META = ['capLo', 'soLan'];   // trường xuyên kiếp cũ (≤ 1.15.0), chỉ còn đọc 1 lần để chuyển kiếp đang dở
+
+  function hopTap(a, b) {
+    if (!a && !b) return undefined;
+    var o = {}, k;
+    if (a) for (k in a) if (coKhoa(a, k) && a[k]) o[k] = 1;
+    if (b) for (k in b) if (coKhoa(b, k) && b[k]) o[k] = 1;
+    return o;
+  }
+  function soKhoa(o) { var n = 0; if (o) for (var k in o) if (coKhoa(o, k)) n++; return n; }
   function gopMeta(m, sao) {
-    var r = saoChep(m || {}); sao = sao || {};
-    r.soLan = Math.max(Number(r.soLan) || 0, Number(sao.soLan) || 0);
-    r.capLo = Math.max(capLoCua(r), capLoCua(sao));
+    m = m || {}; sao = sao || {};
+    // Chép nông (sổ có thể ~1.600 khóa: tránh JSON.parse(JSON.stringify) mỗi lần gộp); trường lồng khác vẫn chép sâu.
+    var r = {};
+    for (var k in m) {
+      if (!coKhoa(m, k) || KHOA_TAP.indexOf(k) >= 0 || KHOA_BO_META.indexOf(k) >= 0) continue;
+      r[k] = m[k] && typeof m[k] === 'object' ? saoChep(m[k]) : m[k];
+    }
     if (typeof sao.tuKiemTra === 'boolean') r.tuKiemTra = sao.tuKiemTra;
     if (typeof sao.xacNhan === 'number') r.xacNhan = sao.xacNhan;
+    KHOA_TAP.forEach(function (t) { var h = hopTap(m[t], sao[t]); if (h) r[t] = h; });
+    var dt = Math.max(Number(m.diemTong) || 0, Number(sao.diemTong) || 0), dd = Math.max(Number(m.diemDung) || 0, Number(sao.diemDung) || 0);
+    if (dt) r.diemTong = dt; else delete r.diemTong;
+    if (dd) r.diemDung = dd; else delete r.diemDung;
     return r;
   }
   function metaGop(ctx) { var d = null; try { d = ctx.data(); } catch (e) { d = null; } return gopMeta(ctx.metaData(), d && d.metaSao); }
@@ -402,16 +525,73 @@
   function dongBoMeta(ctx, d) {
     try {
       var m0 = ctx.metaData() || {}, m = gopMeta(m0, d && d.metaSao);
-      if ((Number(m0.soLan) || 0) !== m.soLan || capLoCua(m0) !== m.capLo || (typeof m.tuKiemTra === 'boolean' && m0.tuKiemTra !== m.tuKiemTra) ||
-        (typeof m.xacNhan === 'number' && m0.xacNhan !== m.xacNhan)) ctx.setMetaData(m);
-      if (d) d.metaSao = { soLan: m.soLan, capLo: m.capLo, tuKiemTra: typeof m.tuKiemTra === 'boolean' ? m.tuKiemTra : undefined,
-        xacNhan: typeof m.xacNhan === 'number' ? m.xacNhan : undefined };
+      var doiSo = KHOA_TAP.some(function (t) { return soKhoa(m[t]) !== soKhoa(m0[t]); }) ||
+        (Number(m0.diemTong) || 0) !== (Number(m.diemTong) || 0) || (Number(m0.diemDung) || 0) !== (Number(m.diemDung) || 0);
+      if (KHOA_BO_META.some(function (t) { return coKhoa(m0, t); }) || (typeof m.tuKiemTra === 'boolean' && m0.tuKiemTra !== m.tuKiemTra) ||
+        (typeof m.xacNhan === 'number' && m0.xacNhan !== m.xacNhan) || doiSo) ctx.setMetaData(m);
+      if (d) {
+        d.metaSao = { tuKiemTra: typeof m.tuKiemTra === 'boolean' ? m.tuKiemTra : undefined,
+          xacNhan: typeof m.xacNhan === 'number' ? m.xacNhan : undefined };
+        KHOA_TAP.forEach(function (t) { if (m[t]) d.metaSao[t] = hopTap(m[t]); });
+        if (m.diemTong) d.metaSao.diemTong = m.diemTong;
+        if (m.diemDung) d.metaSao.diemDung = m.diemDung;
+      }
     } catch (e) { /* bỏ qua */ }
   }
-  function tangSoLan(ctx) {
-    try { var m = metaGop(ctx); m.soLan = (Number(m.soLan) || 0) + 1; ctx.setMetaData(m); } catch (e) { /* bỏ qua */ }
+  // Ghi sổ các món vừa ra từ lò vật phẩm (chưa có thì thêm + cộng điểm; đủ bộ thì thưởng thêm, mỗi bộ 1 lần).
+  // Trả { moi: [{ id, diem }], bo: [{ key, loai, pham, diem }], diem } (diem = tổng điểm cộng lần này).
+  function ghiSo(ctx, content, ds) {
+    var kq = { moi: [], bo: [], diem: 0 };
+    try {
+      var m = metaGop(ctx), so = m.so || {}, boDa = m.boDaThuong || {}, doi = false;
+      (ds || []).forEach(function (id) {
+        var it = content.items.get(id);
+        if (!it || coTrongSo(so, id)) return;
+        var p = phamCua(it), di = DIEM_SO[p] || 0;
+        so[khoaSo(id)] = 1;
+        doi = true;
+        kq.moi.push({ id: id, diem: di });
+        kq.diem += di;
+        var key = it.loai + ':' + p;
+        if (boDa[key]) return;
+        var bo = khoThanhPham(content, it.loai, p);
+        if (bo.length && bo.every(function (x) { return coTrongSo(so, x); })) {
+          var th = diemBo(bo.length, p);
+          boDa[key] = 1;
+          kq.bo.push({ key: key, loai: it.loai, pham: p, diem: th });
+          kq.diem += th;
+        }
+      });
+      if (doi) {
+        m.so = so;
+        if (kq.bo.length) m.boDaThuong = boDa;
+        m.diemTong = (Number(m.diemTong) || 0) + kq.diem;
+        ctx.setMetaData(m);
+      }
+    } catch (e) { try { MOD.log('Lỗi ghi sổ: ' + loiCua(e)); } catch (e2) { /* bỏ qua */ } }
+    return kq;
   }
-  function capLoTuCtx(ctx) { try { return capLoCua(metaGop(ctx)); } catch (e) { return 1; } }
+  // Lò của kiếp (1.16.0). Kiếp đang dở lúc nâng lên 1.16.0 (dữ liệu kiếp đã có "nam" nhưng chưa có "lo"): lấy cấp / số lần
+  // đang có từ meta + metaSao (bản ≤ 1.15.0) MỘT lần làm giá trị đầu, để không mất lò giữa chừng. Kiếp mới: lò Phàm, 0 lần.
+  function loKhoiDau(meta, d) {
+    if (d && typeof d.nam === 'number') {
+      var sao = d.metaSao || {};
+      return { capLo: Math.max(capLoCua(meta), capLoCua(sao)), soLan: Math.max(Number(meta && meta.soLan) || 0, Number(sao.soLan) || 0) };
+    }
+    return { capLo: 1, soLan: 0 };
+  }
+  function loCuaData(d, meta) { return d && d.lo ? d.lo : loKhoiDau(meta, d); }
+  // Bản chép dữ liệu kiếp để hành động sửa; bảo đảm có d.lo (gọi ĐẦU mỗi hành động, trước khi metaSao bị ghi lại).
+  function layData(ctx) {
+    var d = saoChep(ctx.data());
+    if (!d.lo) { var m = null; try { m = ctx.metaData(); } catch (e) { m = null; } d.lo = loKhoiDau(m, d); }
+    return d;
+  }
+  // Cộng 1 lần khai lò (của kiếp này) để thăng cấp lò.
+  function tangSoLan(d) {
+    d.lo = d.lo || { capLo: 1, soLan: 0 };
+    d.lo.soLan = (Number(d.lo.soLan) || 0) + 1;
+  }
 
   function demTheoId(ids) {
     var m = {};
@@ -457,7 +637,13 @@
   }
   function docData(run) { return run && run.modData ? run.modData[MOD_ID] : undefined; }
   function saoChep(o) { return o ? JSON.parse(JSON.stringify(o)) : {}; }
-  function coPity(data, pham) { return !!(data && data.pity && data.pity[pham]); }
+  // Số lần bại LIỀN ở phẩm này (lò vật phẩm). Bản ≤ 1.15.0 lưu true = đã bại 1 lần.
+  function demBai(data, pham) {
+    var v = data && data.pity ? data.pity[pham] : 0;
+    if (v === true) return 1;
+    return Math.max(0, Math.floor(Number(v) || 0));
+  }
+  function coPity(data, pham) { return demBai(data, pham) >= PITY_CAN; }
   function coPityNgu(data, apt) { return !!(data && data.pityNgu && data.pityNgu[apt]); }
 
   // --- Ngự linh ---
@@ -591,16 +777,17 @@
     if (he && !TEN_HE[he]) return { loi: 'Hệ định hướng không hợp lệ.' };
     var nl = opt && opt.nl ? String(opt.nl) : '';
     if (nl && (!NGU_LINH_DH[nl] || !coDinhHuongNl(loai))) return { loi: 'Định hướng ngự linh không hợp lệ.' };
-    var phi = bac.phi * heSoDinhHuong(he, nl);
+    var phi = phiLo(content, ids, pham, he, nl);
     var linhThach = Number(nv.linhThach) || 0;
     if (linhThach < phi) return { loi: 'Thiếu ' + soDep(phi - linhThach) + ' linh thạch.' };
     var kho = khoThanhPham(content, loai, phamRa, he, nl);
     if (!kho.length) return { loi: 'Thiên địa chưa có ' + tenLoai(loai).toLowerCase() + ' ' + TEN_PHAM[phamRa] + (he ? ' hệ ' + TEN_HE[he] : '') + (nl ? ' ngự ' + TEN_NGU_LINH_DH[nl] : '') + ' để thành hình.' };
 
-    // Gieo quẻ. Pity: lần trước thất bại ở phẩm này thì lần này chắc chắn thành. Cấp lò cộng thêm tỉ lệ.
-    var cap = capLoTuCtx(ctx);
+    // Gieo quẻ. Pity: bại liền PITY_CAN lần ở phẩm này thì lần này chắc chắn thành. Cấp lò cộng thêm tỉ lệ.
+    var cap = capLoCua(d.lo);
     var tiLe = Math.min(1, bac.tiLe + thuongCapLo(cap));
-    var baoDam = coPity(d, pham);
+    var baiTruoc = demBai(d, pham);
+    var baoDam = baiTruoc >= PITY_CAN;
     var thanhCong = baoDam || ctx.random() < tiLe;
     var goc = null, raId = null, them = [];
     if (thanhCong) {
@@ -608,8 +795,8 @@
       goc = kho[Math.min(kho.length - 1, Math.floor(ctx.random() * kho.length))];
       raId = goc;
     }
-    // Thất bại: TI_LE_GIU_NGUYEN_LIEU cơ hội chỉ mất linh thạch, nguyên liệu còn nguyên.
-    var giuLai = !thanhCong && ctx.random() < TI_LE_GIU_NGUYEN_LIEU;
+    // Thất bại: dưới PHAM_NO_MAT_HET có TI_LE_GIU_NGUYEN_LIEU cơ hội chỉ mất linh thạch; từ Thiên phẩm mất cả nguyên liệu.
+    var giuLai = !thanhCong && pham < PHAM_NO_MAT_HET && ctx.random() < TI_LE_GIU_NGUYEN_LIEU;
     // Thiên tượng (chỉ khi thành): Song phẩm (thêm 1 vật), Hoàn lượt (không tốn lượt), Hoàn phí (trả linh thạch).
     var tt = [];
     if (thanhCong) {
@@ -633,32 +820,35 @@
     d.luot = lt.luot - (tt.indexOf('luot') >= 0 ? 0 : 1);
     d.nam = lt.moc;
     d.pity = d.pity || {};
-    if (thanhCong) delete d.pity[pham]; else d.pity[pham] = true;
+    var baiSau = thanhCong ? 0 : Math.min(PITY_CAN, baiTruoc + 1);
+    if (thanhCong) delete d.pity[pham]; else d.pity[pham] = baiSau;
     d.tk = d.tk || { lan: 0, thanh: 0, bai: 0 };
     d.tk.lan++;
     if (thanhCong) d.tk.thanh++; else d.tk.bai++;
     d.tkPham = d.tkPham || {};
     var tp = d.tkPham[pham] = d.tkPham[pham] || [0, 0];
     tp[0]++; if (thanhCong) tp[1]++;
-    tangSoLan(ctx);
+    tangSoLan(d);
+    // Sổ thành tựu (xuyên kiếp): thành phẩm chính + món thêm của Song phẩm (metaGop → setMetaData).
+    var so = thanhCong ? ghiSo(ctx, content, [raId].concat(them)) : { moi: [], bo: [], diem: 0 };
 
     var tenRa = raId ? (content.items.get(raId) || {}).ten : '';
     ghiNhatKy(d, run, 'vat', thanhCong
       ? tenLoai(loai) + ' ' + TEN_PHAM[pham] + ' → ' + tenRa + (them.length ? ' + ' + (content.items.get(them[0]) || {}).ten : '') +
-        (baoDam ? ' (bảo đảm)' : '') + (tt.length ? ' · thiên tượng' : '')
-      : tenLoai(loai) + ' ' + TEN_PHAM[pham] + ': lò nổ' + (giuLai ? ', giữ nguyên liệu' : ''), thanhCong, pham);
+        (baoDam ? ' (bảo đảm)' : '') + (tt.length ? ' · thiên tượng' : '') + (so.diem ? ' · 📜 +' + so.diem : '')
+      : tenLoai(loai) + ' ' + TEN_PHAM[pham] + ': lò nổ' + (giuLai ? ', giữ nguyên liệu' : '') + ' · bại liền ' + baiSau + '/' + PITY_CAN, thanhCong, pham);
     MOD.log((thanhCong ? 'Dung hợp thành' + (baoDam ? ' (bảo đảm)' : '') + ': ' + tenRa
       : giuLai ? 'Lò nổ nhưng giữ được nguyên liệu'
       : 'Lò nổ, mất: ' + ids.map(function (x) { return (content.items.get(x) || {}).ten || x; }).join(', ')) +
       ' · phí ' + phi + ' linh thạch' + (tt.length ? ' · thiên tượng: ' + tt.join(', ') : ''));
     return {
       thanhCong: thanhCong, baoDam: baoDam, giuLai: giuLai, ra: raId, them: them, thienTuong: tt, goc: goc, loai: loai, pham: pham,
-      phi: phi, tiLe: tiLe, vao: ids.slice(), he: he, nl: nl
+      phi: phi, tiLe: tiLe, vao: ids.slice(), he: he, nl: nl, demBai: baiSau, so: so
     };
   }
 
   function hanhDongDungHop(env, arg, ctx) {
-    var d = saoChep(ctx.data());
+    var d = layData(ctx);
     try {
       if (!env || !env.run || !env.run.nhanVat) return 'khong_tick';
       var ids = arg && Array.isArray(arg.ids) ? arg.ids.map(String) : [];
@@ -666,13 +856,13 @@
       ghiKetQua(ctx, d, kq);
     } catch (e) {
       try { MOD.log('Lỗi khi dung hợp: ' + loiCua(e)); } catch (e2) { /* bỏ qua */ }
-      try { ghiKetQua(ctx, saoChep(ctx.data()), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
+      try { ghiKetQua(ctx, layData(ctx), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
     }
     return 'khong_tick';
   }
 
   function hanhDongLoat(env, arg, ctx) {
-    var d = saoChep(ctx.data());
+    var d = layData(ctx);
     try {
       if (!env || !env.run || !env.run.nhanVat) return 'khong_tick';
       var content = env.content || TT.content;
@@ -691,7 +881,7 @@
       ghiKetQua(ctx, d, ket.length ? { loat: ket, ghiChu: loi } : { loi: loi || 'Không khai được lò nào.' });
     } catch (e) {
       try { MOD.log('Lỗi khi dung hợp hàng loạt: ' + loiCua(e)); } catch (e2) { /* bỏ qua */ }
-      try { ghiKetQua(ctx, saoChep(ctx.data()), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
+      try { ghiKetQua(ctx, layData(ctx), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
     }
     return 'khong_tick';
   }
@@ -700,7 +890,7 @@
   // (dưới phẩm đích), thành phẩm bậc dưới dùng tiếp làm nguyên liệu bậc trên. Dừng khi ra được vật phẩm đích,
   // hoặc hết lượt / nguyên liệu / linh thạch.
   function hanhDongLienHoan(env, arg, ctx) {
-    var d = saoChep(ctx.data());
+    var d = layData(ctx);
     try {
       if (!env || !env.run || !env.run.nhanVat) return 'khong_tick';
       var content = env.content || TT.content, nv = env.run.nhanVat;
@@ -727,12 +917,12 @@
         : { loi: loi || 'Không khai được lò nào.' });
     } catch (e) {
       try { MOD.log('Lỗi khi luyện liên hoàn: ' + loiCua(e)); } catch (e2) { /* bỏ qua */ }
-      try { ghiKetQua(ctx, saoChep(ctx.data()), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
+      try { ghiKetQua(ctx, layData(ctx), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
     }
     return 'khong_tick';
   }
 
-  // Thăng cấp lò (xuyên kiếp): đủ số lần khai + linh thạch + 10 nguyên liệu phẩm của cấp mới.
+  // Thăng cấp lò (của kiếp này, 1.16.0): đủ số lần khai + linh thạch + 10 nguyên liệu phẩm của cấp mới.
   function nguyenLieuCapLo(nv, content, pham) {
     var ds = [];
     Object.keys(nv.tuiDo || {}).forEach(function (id) {
@@ -745,16 +935,16 @@
     return ds;
   }
   function hanhDongThangCapLo(env, arg, ctx) {
-    var d = saoChep(ctx.data());
+    var d = layData(ctx);
     function loi(msg) { ghiKetQua(ctx, d, { loi: msg }); return 'khong_tick'; }
     try {
       var run = env && env.run, nv = run && run.nhanVat, content = (env && env.content) || TT.content;
       if (!run || !nv) return 'khong_tick';
       if (lyDoBan(run)) return loi(lyDoBan(run));
-      var m = metaGop(ctx), cap = capLoCua(m);
+      var cap = capLoCua(d.lo), soLan = Number(d.lo.soLan) || 0;
       if (cap >= CAP_LO_MAX) return loi('Lò đã ở cấp cao nhất.');
       var dk = CAP_LO[cap + 1];
-      if ((Number(m.soLan) || 0) < dk.lan) return loi('Cần khai lò đủ ' + dk.lan + ' lần (hiện ' + (Number(m.soLan) || 0) + ').');
+      if (soLan < dk.lan) return loi('Cần khai lò đủ ' + dk.lan + ' lần (hiện ' + soLan + ').');
       if (!duNgheLo(nv, dk.nghe)) {
         return loi('Cần nghề (đan, khí, phù, trận): ' + moTaNgheCan(dk.nghe) + ' trở lên (hiện: ' + moTaNgheCo(nv) + ').');
       }
@@ -768,21 +958,20 @@
         nv.tuiDo[id] = (Number(nv.tuiDo[id]) || 0) - dem[id];
         if (nv.tuiDo[id] <= 0) delete nv.tuiDo[id];
       });
-      m.capLo = cap + 1;
-      ctx.setMetaData(m);
+      d.lo.capLo = cap + 1;
       ghiNhatKy(d, run, 'cap', 'Thăng cấp lò: ' + TEN_LO[cap] + ' → ' + TEN_LO[cap + 1], true, cap + 1);
       ghiKetQua(ctx, d, { capLo: cap + 1, phi: dk.phi, nguyenLieu: nl });
       MOD.log('Thăng cấp lò lên ' + TEN_LO[cap + 1] + '.');
     } catch (e) {
       try { MOD.log('Lỗi khi thăng cấp lò: ' + loiCua(e)); } catch (e2) { /* bỏ qua */ }
-      try { ghiKetQua(ctx, saoChep(ctx.data()), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
+      try { ghiKetQua(ctx, layData(ctx), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
     }
     return 'khong_tick';
   }
 
   // Mua thêm 1 lượt: 200 / 400 / 800 linh thạch trong cùng một năm, tối đa 3.
   function hanhDongMuaLuot(env, arg, ctx) {
-    var d = saoChep(ctx.data());
+    var d = layData(ctx);
     function loi(msg) { ghiKetQua(ctx, d, { loi: msg }); return 'khong_tick'; }
     try {
       var run = env && env.run, nv = run && run.nhanVat;
@@ -801,13 +990,40 @@
       ghiKetQua(ctx, d, { muaLuot: true, gia: gia, luot: d.luot });
     } catch (e) {
       try { MOD.log('Lỗi khi mua lượt: ' + loiCua(e)); } catch (e2) { /* bỏ qua */ }
-      try { ghiKetQua(ctx, saoChep(ctx.data()), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
+      try { ghiKetQua(ctx, layData(ctx), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
+    }
+    return 'khong_tick';
+  }
+
+  // Đổi điểm sổ thành tựu lấy 1 món chỉ khai bảo (tag chi_khai_bao). arg = { id }.
+  // Điểm xuyên kiếp: tiêu = tăng diemDung (gộp lấy số lớn) nên tải lại trang không hồi điểm.
+  function hanhDongDoiDiem(env, arg, ctx) {
+    var d = layData(ctx);
+    function loi(msg) { ghiKetQua(ctx, d, { loi: msg }); return 'khong_tick'; }
+    try {
+      var run = env && env.run, nv = run && run.nhanVat, content = (env && env.content) || TT.content;
+      if (!run || !nv) return 'khong_tick';
+      if (lyDoBan(run)) return loi(lyDoBan(run));
+      var id = String(arg && arg.id || ''), it = id ? content.items.get(id) : null;
+      if (!laDoiDuoc(it)) return loi('Món này không đổi điểm được.');
+      var gia = GIA_DOI[phamCua(it)], m = metaGop(ctx), con = diemCon(m);
+      if (con < gia) return loi('Thiếu ' + soDep(gia - con) + ' điểm.');
+      nv.tuiDo = nv.tuiDo || {};
+      nv.tuiDo[id] = (Number(nv.tuiDo[id]) || 0) + 1;
+      m.diemDung = (Number(m.diemDung) || 0) + gia;
+      ctx.setMetaData(m);
+      ghiNhatKy(d, run, 'doi', 'Đổi điểm: ' + it.ten + ' (−' + soDep(gia) + ' điểm)', true, phamCua(it));
+      MOD.log('Đổi ' + gia + ' điểm sổ lấy ' + it.ten + '.');
+      ghiKetQua(ctx, d, { doiDiem: true, id: id, gia: gia, con: con - gia });
+    } catch (e) {
+      try { MOD.log('Lỗi khi đổi điểm: ' + loiCua(e)); } catch (e2) { /* bỏ qua */ }
+      try { ghiKetQua(ctx, layData(ctx), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
     }
     return 'khong_tick';
   }
 
   function hanhDongNguLinh(env, arg, ctx) {
-    var d = saoChep(ctx.data());
+    var d = layData(ctx);
     function loi(msg) { ghiKetQua(ctx, d, { loi: msg }); return 'khong_tick'; }
     try {
       var run = env && env.run, nv = run && run.nhanVat;
@@ -835,7 +1051,7 @@
 
       var truoc = { aptitude: apt, realm: Number(chinh.realm) || 0, stage: Number(chinh.stage) || 0 };
       var tenPhu = cac.slice(1).map(function (f) { return tenNguLinh(content, f); });
-      var tiLe = Math.min(1, tiLeNgu(chinh) + thuongCapLo(capLoTuCtx(ctx)));
+      var tiLe = Math.min(1, tiLeNgu(chinh) + thuongCapLo(capLoCua(d.lo)));
       // Pity theo bậc huyết mạch: lần trước bại ở bậc này thì lần này chắc chắn thành.
       var baoDam = coPityNgu(d, apt);
       var thanhCong = baoDam || ctx.random() < tiLe;
@@ -863,7 +1079,7 @@
       if (!thanhCong) d.tkNguBai = (Number(d.tkNguBai) || 0) + 1;
       d.pityNgu = d.pityNgu || {};
       if (thanhCong) delete d.pityNgu[apt]; else d.pityNgu[apt] = true;
-      tangSoLan(ctx);
+      tangSoLan(d);
       ghiNhatKy(d, run, 'ngu', tenNguLinh(content, chinh) + ': ' + tenHuyetMach(chinh, apt) +
         (thanhCong ? ' → ' + tenHuyetMach(chinh, apt + 1) : ' (bại)') + (baoDam ? ' · bảo đảm' : ''), thanhCong, apt);
 
@@ -876,7 +1092,7 @@
         : 'Dung hợp ngự linh bại: ' + tenNguLinh(content, chinh) + ' tụt 1 giai') + ', hiến tế ' + tenPhu.join(', '));
     } catch (e) {
       try { MOD.log('Lỗi khi dung hợp ngự linh: ' + loiCua(e)); } catch (e2) { /* bỏ qua */ }
-      try { ghiKetQua(ctx, saoChep(ctx.data()), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
+      try { ghiKetQua(ctx, layData(ctx), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
     }
     return 'khong_tick';
   }
@@ -1011,7 +1227,7 @@
   }
 
   function hanhDongCanNuot(env, arg, ctx) {
-    var d = saoChep(ctx.data());
+    var d = layData(ctx);
     function loi(msg) { ghiKetQua(ctx, d, { loi: msg }); return 'khong_tick'; }
     try {
       var run = env && env.run, nv = run && run.nhanVat;
@@ -1102,7 +1318,7 @@
       d.luot = lt.luot - 1;
       d.nam = lt.moc;
       d.tkNuot = (Number(d.tkNuot) || 0) + 1;
-      tangSoLan(ctx);
+      tangSoLan(d);
       ghiNhatKy(d, run, 'nuot', tenNguLinh(content, chinh) + ' ' + (opt.che === 'nang' ? 'nâng ' : 'lấy ') +
         TEN_LOAI_THU[opt.loai].toLowerCase() + ' ' + tenThu(content, opt.loai, opt.id, opt.loai === 'trait' ? null : opt.bacMoi), true, apt);
 
@@ -1115,7 +1331,7 @@
         (boDi ? ' (bỏ ' + boDi + ')' : '') + ', hiến tế ' + tenPhu.join(', '));
     } catch (e) {
       try { MOD.log('Lỗi khi cắn nuốt: ' + loiCua(e)); } catch (e2) { /* bỏ qua */ }
-      try { ghiKetQua(ctx, saoChep(ctx.data()), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
+      try { ghiKetQua(ctx, layData(ctx), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
     }
     return 'khong_tick';
   }
@@ -1129,7 +1345,7 @@
   }
   function dongXauCua(f) { return (f.passives || []).filter(function (p) { return p && laDongXau(p.id); }); }
   function hanhDongTayDong(env, arg, ctx) {
-    var d = saoChep(ctx.data());
+    var d = layData(ctx);
     function loi(msg) { ghiKetQua(ctx, d, { loi: msg }); return 'khong_tick'; }
     try {
       var run = env && env.run, nv = run && run.nhanVat, content = (env && env.content) || TT.content;
@@ -1162,13 +1378,13 @@
       nv.linhThach = linhThach - phi;
       d.luot = lt.luot - 1;
       d.nam = lt.moc;
-      tangSoLan(ctx);
+      tangSoLan(d);
       ghiNhatKy(d, run, 'tay', tenNguLinh(content, chinh) + ' tẩy dòng ' + tenDong(dong), true, apt);
       ghiKetQua(ctx, d, { tayDong: true, id: chinh.id, ten: tenNguLinh(content, chinh), tenPhu: [tenPhu], dong: dong, phi: phi, truoc: truoc, sau: sau });
       MOD.log('Tẩy dòng ' + tenDong(dong) + ' cho ' + tenNguLinh(content, chinh) + ', hiến tế ' + tenPhu);
     } catch (e) {
       try { MOD.log('Lỗi khi tẩy dòng: ' + loiCua(e)); } catch (e2) { /* bỏ qua */ }
-      try { ghiKetQua(ctx, saoChep(ctx.data()), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
+      try { ghiKetQua(ctx, layData(ctx), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
     }
     return 'khong_tick';
   }
@@ -1193,11 +1409,17 @@
 
   function tickKhoiTao(env, _x, ctx) {
     try {
-      if (!env || !env.run || env.run.ketThuc) return;
+      if (!env || !env.run) return;
+      if (env.run.ketThuc) {
+        // Kiếp vừa hết: vẫn gộp bản sao (sổ, điểm, cài đặt) vào meta trước khi game lưu meta, kẻo tải lại rồi chết ngay thì mất / hồi điểm.
+        try { var d0 = ctx.data(); if (d0 && d0.metaSao) dongBoMeta(ctx, saoChep(d0)); } catch (e0) { /* bỏ qua */ }
+        return;
+      }
       var d = ctx.data();
-      if (d && d.metaSao) dongBoMeta(ctx, saoChep(d));   // chỉ nâng meta, không ghi lại dữ liệu kiếp
-      if (d && typeof d.nam === 'number' && d.moBan) return;
-      var moi = saoChep(d);
+      // Lò theo kiếp (1.16.0): đặt d.lo TRƯỚC khi đồng bộ meta (kiếp đang dở lấy cấp cũ từ meta / metaSao một lần).
+      var moi = layData(ctx), canLo = !(d && d.lo);
+      if (d && d.metaSao) dongBoMeta(ctx, moi);   // nâng meta; moi là bản chép nên chỉ ghi lại dữ liệu kiếp khi cần (dưới)
+      if (d && typeof d.nam === 'number' && d.moBan && !canLo) return;
       if (typeof moi.nam !== 'number') {
         moi.luot = LUOT_BAN_DAU;
         moi.nam = Math.floor(Number(env.run.nam) || 0);
@@ -1395,6 +1617,19 @@
     '.vtdl-xn-rui img,.vtdl-xn-rui .vtdl-anh{width:28px;height:28px;object-fit:cover;border:1px solid var(--chu-do);display:grid;place-items:center;font-size:14px}',
     '.vtdl-xn-phi{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--muc-nhat)}',
     '.vtdl-tab-con>.ui-tabs{margin-bottom:4px}',
+    // --- 1.16.0: thẻ Sổ (bộ + đổi điểm) ---
+    '.vtdl-bo-hang{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;min-width:0;text-align:left;cursor:pointer}',
+    '.vtdl-bo-hang>.bnv-pham{flex:none;min-width:72px}',
+    '.vtdl-bo-hang .mod-kit-progress,.vtdl-bo-hang .ui-progress{flex:1 1 auto;min-width:70px}',
+    '.vtdl-bo-hang.mo{box-shadow:inset 0 0 0 1px var(--chu-do)}',
+    '.vtdl-so-luoi{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:3px;padding:4px;border:1px solid var(--vien-trong)}',
+    '.vtdl-so-o{display:block;min-width:0}',
+    '.vtdl-so-o.chua{opacity:.3;filter:grayscale(1)}',
+    '.vtdl-doi-luoi{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}',
+    '.vtdl-doi-o{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px;min-width:0;border:1px solid var(--vien-hud);background:rgba(255,255,255,.3)}',
+    '.vtdl-doi-o.mo>span:first-child{opacity:.5;filter:grayscale(.6)}',
+    '.vtdl-doi-o .vtdl-ten-o{font-size:.85em}',
+    '.vtdl-doi-o button{min-height:36px;min-width:56px}',
     '@media (prefers-reduced-motion:reduce){.vtdl-dinh.luyen,.vtdl-dinh-cap.cap-7{animation:none}}',
     '@media (max-width:700px){.vtdl-than{grid-template-columns:1fr}.vtdl-tui{max-height:none;overflow:visible}}',
     '@media (max-width:420px){.vtdl-dinh{width:34px;height:34px;font-size:22px}.vtdl-ngu-ds{grid-template-columns:1fr 1fr}}'
@@ -1486,8 +1721,29 @@
   function giaiThienTuong(xs) {
     return 'Thiên tượng khi lò thành: Song phẩm ' + phanTramNho(xs.song) + ' (ra thêm 1 vật), Hoàn lượt ' + phanTramNho(xs.luot) + ', Hoàn phí ' + phanTramNho(xs.phi) + '.';
   }
-  var GIAI_NO = 'Lò nổ: luôn mất phí và lượt; ' + Math.round(TI_LE_GIU_NGUYEN_LIEU * 100) + '% giữ được nguyên liệu, ' +
-    (100 - Math.round(TI_LE_GIU_NGUYEN_LIEU * 100)) + '% mất cả nguyên liệu. Lần sau ở cùng phẩm chắc chắn thành.';
+  var GIAI_NO = 'Lò nổ: luôn mất phí và lượt. Nguyên liệu dưới ' + TEN_PHAM[PHAM_NO_MAT_HET] + ': ' + Math.round(TI_LE_GIU_NGUYEN_LIEU * 100) +
+    '% giữ được, ' + (100 - Math.round(TI_LE_GIU_NGUYEN_LIEU * 100)) + '% mất cả; từ ' + TEN_PHAM[PHAM_NO_MAT_HET] + ': mất cả ' + SO_NGUYEN_LIEU +
+    ' món. Bại ' + PITY_CAN + ' lần liền ở cùng phẩm thì lần sau chắc thành.';
+  var GIAI_PHI = 'Phí = lớn hơn của: sàn theo phẩm, hoặc ' + Math.round(TI_LE_PHI_GIA * 100) + '% tổng giá ' + SO_NGUYEN_LIEU +
+    ' món bỏ vào. Định hướng ×' + HE_SO_PHI_DINH_HUONG + ' / ×' + HE_SO_PHI_HAI_DINH_HUONG + '.';
+  // Chip đếm bại liền "✦ Bại 1/2" (lò vật phẩm); null khi chưa bại.
+  function chipDemBai(doc, n) {
+    if (!n) return null;
+    return chip(doc, '✦ Bại ' + Math.min(n, PITY_CAN) + '/' + PITY_CAN, 'vtdl-vang', 'Bại ' + PITY_CAN + ' lần liền ở phẩm này thì lần sau chắc thành.');
+  }
+  // Chip sổ thành tựu trong hộp kết quả: "📜 Mới +8", "📜 Đủ bộ +60".
+  function chipSo(doc, so, gon) {
+    var r = [];
+    if (!so) return r;
+    (so.moi || []).forEach(function (x) {
+      var c = chip(doc, gon ? '📜 +' + x.diem : '📜 Mới +' + x.diem, 'vtdl-ok', 'Món mới vào sổ: ' + ((TT.content.items.get(x.id) || {}).ten || x.id));
+      r.push(c);
+    });
+    (so.bo || []).forEach(function (b) {
+      r.push(chip(doc, '📜 Đủ bộ +' + b.diem, 'vtdl-vang', 'Đủ bộ ' + tenLoai(b.loai).toLowerCase() + ' ' + TEN_PHAM[b.pham] + ': thưởng ' + b.diem + ' điểm'));
+    });
+    return r;
+  }
   // Ô icon vật + số lượng ở góc.
   function oIconDem(doc, k, id, so, size) {
     var o = el(doc, 'span', 'vtdl-o-dem');
@@ -1503,7 +1759,7 @@
   var XN_MO = false;   // đang mở 1 hộp xác nhận: bấm đúp nút không mở hộp thứ 2
   // Mức hỏi xác nhận (cài trong thẻ Lò, xuyên kiếp): 0 Luôn hỏi · 1 Chỉ khi mất đồ (mặc định) · 2 Ít hỏi.
   // Mỗi loại thao tác có ngưỡng: hỏi khi ngưỡng > mức. Ngưỡng 3 = luôn hỏi (mất ngự linh, thăng lò).
-  var NGUONG_HOI = { khai: 1, mua: 1, loat: 2, lien: 2, ngu: 3, nuot: 3, tay: 3, thang: 3 };
+  var NGUONG_HOI = { khai: 1, mua: 1, loat: 2, lien: 2, ngu: 3, nuot: 3, tay: 3, thang: 3, doi: 3 };   // doi: đổi điểm sổ, luôn hỏi
   var TEN_MUC_HOI = ['Luôn hỏi', 'Khi mất đồ', 'Ít hỏi'];
   var mucHoiTam = null;   // chọn khi chưa vào kiếp (chưa lưu được)
   function mucHoi() {
@@ -1690,6 +1946,16 @@
     p.appendChild(chip(doc, '✦ Lần sau ' + ten + ': 100%', 'vtdl-vang', 'Lò đã ghi nhớ: lần kế ở bậc này chắc chắn thành.'));
     return p;
   }
+  // Sau 1 lò vật phẩm nổ: đủ PITY_CAN lần bại liền → "Lần sau 100%", chưa đủ → "✦ Bại 1/2".
+  // Kết quả của bản cũ (không có demBai) coi như đã đủ (luật cũ: bại 1 lần là bảo đảm).
+  function dongSauBai(doc, kq) {
+    var n = kq.demBai == null ? PITY_CAN : kq.demBai;
+    if (n >= PITY_CAN) return dongBaoDam(doc, TEN_PHAM[kq.pham]);
+    var p = el(doc, 'div', 'vtdl-hang-chip');
+    p.style.justifyContent = 'center';
+    p.appendChild(chipDemBai(doc, n));
+    return p;
+  }
 
   function moKetQua(kq) {
     var content = TT.content;
@@ -1708,6 +1974,7 @@
           var hp = el(doc, 'div', 'vtdl-hang-chip');
           hp.appendChild(chip(doc, '◈ −' + soDep((kq.thienTuong || []).indexOf('phi') >= 0 ? 0 : kq.phi)));
           if (kq.he) hp.appendChild(chip(doc, 'Hệ ' + (TEN_HE[kq.he] || kq.he)));
+          chipSo(doc, kq.so).forEach(function (c) { hp.appendChild(c); });
           w.appendChild(hp);
         }
       });
@@ -1724,7 +1991,7 @@
           hp.appendChild(kq.giuLai ? chip(doc, '✓ Còn nguyên liệu', 'vtdl-ok') : chipRuiRo(doc, 'Mất ' + SO_NGUYEN_LIEU + ' nguyên liệu'));
           hp.appendChild(chip(doc, '◈ −' + soDep(kq.phi)));
           w.appendChild(hp);
-          w.appendChild(dongBaoDam(doc, TEN_PHAM[kq.pham]));
+          w.appendChild(dongSauBai(doc, kq));
         }
       });
     }
@@ -1749,7 +2016,7 @@
         kq.loat.length + ' lò · ✓' + thanh + ' ✗' + (kq.loat.length - thanh),
       size: 'md',
       mount: function (w, k, doc) {
-        var ds = el(doc, 'div', 'vtdl-ds-kq'), tongPhi = 0;
+        var ds = el(doc, 'div', 'vtdl-ds-kq'), tongPhi = 0, tongDiem = 0;
         kq.loat.forEach(function (x, i) {
           var r = el(doc, 'div');
           r.appendChild(el(doc, 'b', 'hud-phu', '#' + (i + 1)));
@@ -1764,21 +2031,25 @@
             if (x.thienTuong && x.thienTuong.length) {
               r.appendChild(chip(doc, '✦ ' + x.thienTuong.map(function (t) { return { song: 'Song phẩm', luot: 'Hoàn lượt', phi: 'Hoàn phí' }[t]; }).join(', '), 'vtdl-vang'));
             }
+            chipSo(doc, x.so, true).forEach(function (c) { r.appendChild(c); });
           } else {
             r.appendChild(x.giuLai ? chip(doc, 'Nổ · giữ NL', 'vtdl-vang', 'Lò nổ, nguyên liệu còn nguyên') : chipRuiRo(doc, 'Nổ · mất NL', 'Lò nổ, mất ' + SO_NGUYEN_LIEU + ' nguyên liệu'));
+            if (x.demBai != null && x.demBai < PITY_CAN) r.appendChild(chipDemBai(doc, x.demBai));
           }
           var phiThat = x.thienTuong && x.thienTuong.indexOf('phi') >= 0 ? 0 : x.phi;
           tongPhi += phiThat;
+          if (x.so) tongDiem += x.so.diem || 0;
           r.appendChild(el(doc, 'span', 'hud-phu', '◈ ' + soDep(phiThat)));
           ds.appendChild(r);
         });
         w.appendChild(ds);
         var hp = el(doc, 'div', 'vtdl-hang-chip');
         hp.appendChild(chip(doc, '◈ −' + soDep(tongPhi)));
+        if (tongDiem) hp.appendChild(chip(doc, '📜 +' + soDep(tongDiem) + ' điểm', 'vtdl-ok', 'Điểm sổ thành tựu kiếm được ở loạt này'));
         w.appendChild(hp);
         if (kq.ghiChu) w.appendChild(el(doc, 'p', 'hud-phu', kq.ghiChu));
         var cuoi = kq.loat[kq.loat.length - 1];
-        if (cuoi && !cuoi.thanhCong) w.appendChild(dongBaoDam(doc, TEN_PHAM[cuoi.pham]));
+        if (cuoi && !cuoi.thanhCong) w.appendChild(dongSauBai(doc, cuoi));
       }
     });
   }
@@ -1872,29 +2143,45 @@
     var canCG = yeuCauCanhGioi(lo.pham + 1);
     if ((Number(nv.canhGioi) || 0) < canCG) return 'Cảnh giới chưa đủ: cần ' + tenCanhGioi(canCG) + '.';
     var lt = Number(nv.linhThach) || 0;
-    var phi = phiLoVat(lo.pham);
+    var phi = phiLoVat(content, lo.pham);
     if (lt < phi) return 'Thiếu ' + soDep(phi - lt) + ' linh thạch.';
     if (!khoThanhPham(content, lo.loai, lo.pham + 1, UI.he, UI.nl).length) return 'Thiên địa chưa có ' + tenLoai(lo.loai).toLowerCase() + ' ' + TEN_PHAM[lo.pham + 1] + (UI.he ? ' hệ ' + TEN_HE[UI.he] : '') + (UI.nl ? ' ngự ' + TEN_NGU_LINH_DH[UI.nl] : '') + ' để thành hình.';
     return '';
   }
-  // Cấp lò đang có (đọc dữ liệu xuyên kiếp), phí / tỉ lệ lò vật phẩm theo định hướng và cấp lò.
+  // Dữ liệu xuyên kiếp gộp (cài đặt, sổ), cấp lò của kiếp, phí / tỉ lệ lò vật phẩm theo định hướng và cấp lò.
+  // Ghi nhớ theo tham chiếu (meta, bản sao trong kiếp): mod luôn ghi object mới nên đổi dữ liệu là đổi tham chiếu.
+  // Kết quả chỉ để ĐỌC (sổ có thể ~1.600 khóa, gộp lại mỗi lần vẽ thì tốn).
+  var nhoMeta = { m: null, s: null, r: null };
   function metaHienTai() {
     try {
-      var st = TT.state(), m = (st && st.meta && st.meta.modData && st.meta.modData[MOD_ID]) || {};
-      var d = st && st.run && st.run.modData && st.run.modData[MOD_ID];
-      return gopMeta(m, d && d.metaSao);
+      var st = TT.state(), m = (st && st.meta && st.meta.modData && st.meta.modData[MOD_ID]) || null;
+      var d = st && st.run && st.run.modData && st.run.modData[MOD_ID], s = (d && d.metaSao) || null;
+      if (nhoMeta.r && nhoMeta.m === m && nhoMeta.s === s) return nhoMeta.r;
+      nhoMeta = { m: m, s: s, r: gopMeta(m || {}, s) };
+      return nhoMeta.r;
     } catch (e) { return {}; }
   }
-  function capLoHienTai() { return capLoCua(metaHienTai()); }
-  function phiLoVat(pham) { return BAC[pham].phi * heSoDinhHuong(UI.he, UI.nl); }
+  // Lò của kiếp đang chơi (1.16.0): chưa vào kiếp → lò Phàm.
+  function loKiepHienTai() {
+    try {
+      var st = TT.state();
+      if (!st || !st.run) return { capLo: 1, soLan: 0 };
+      var d = st.run.modData && st.run.modData[MOD_ID], m = st.meta && st.meta.modData && st.meta.modData[MOD_ID];
+      return loCuaData(d, m);
+    } catch (e) { return { capLo: 1, soLan: 0 }; }
+  }
+  function capLoHienTai() { return capLoCua(loKiepHienTai()); }
+  // Phí lò đơn đang xếp (UI.lo) theo định hướng đang chọn: cùng công thức với hành động (phiLo).
+  function phiLoVat(content, pham) { return phiLo(content, UI.lo, pham, UI.he, UI.nl); }
   function tiLeLoVat(pham) { return Math.min(1, BAC[pham].tiLe + thuongCapLo(capLoHienTai())); }
   function tiLeNguLo(f) { return Math.min(1, tiLeNgu(f) + thuongCapLo(capLoHienTai())); }
 
   function khaiLo(veLai) {
     var lo = loHienTai(TT.content);
     if (!trangThai() || !lo) return;
-    var ids = UI.lo.slice(), he = UI.he, nl = UI.nl, phi = phiLoVat(lo.pham);
-    var baoDam = coPity(docData(trangThai().run), lo.pham), tiLe = tiLeLoVat(lo.pham);
+    var ids = UI.lo.slice(), he = UI.he, nl = UI.nl, phi = phiLoVat(TT.content, lo.pham);
+    var data0 = docData(trangThai().run), bai = demBai(data0, lo.pham);
+    var baoDam = coPity(data0, lo.pham), tiLe = tiLeLoVat(lo.pham);
     xacNhanThe({
       loai: 'khai', title: 'Khai lò?', ok: 'Khai lò',
       mount: function (w, k, doc) {
@@ -1906,8 +2193,12 @@
         w.appendChild(xnDau(doc, vao, truocSau(doc, nhanPham(doc, lo.pham), ra, true), null));
         var hs = el(doc, 'div', 'vtdl-hang-chip');
         hs.appendChild(theSo(doc, soTiLe(doc, tiLe, baoDam), 'Tỉ lệ'));
+        if (!baoDam && bai) hs.appendChild(chipDemBai(doc, bai));
         w.appendChild(hs);
-        if (!baoDam) w.appendChild(xnRuiRo(doc, 'Nổ: ' + Math.round((1 - TI_LE_GIU_NGUYEN_LIEU) * 100) + '% mất ' + SO_NGUYEN_LIEU + ' nguyên liệu'));
+        if (!baoDam) {
+          w.appendChild(xnRuiRo(doc, lo.pham >= PHAM_NO_MAT_HET ? 'Nổ: mất cả ' + SO_NGUYEN_LIEU + ' nguyên liệu'
+            : 'Nổ: ' + Math.round(tiLeMatNl(lo.pham) * 100) + '% mất ' + SO_NGUYEN_LIEU + ' nguyên liệu'));
+        }
         w.appendChild(xnPhi(doc, k, phi, ['1 lượt', he || nl ? '×' + heSoDinhHuong(he, nl) + ' định hướng' : '']));
       }
     }).then(function (dongY) {
@@ -1925,13 +2216,13 @@
     });
   }
 
-  var GIAI_BANG = 'Mỗi lò ' + SO_NGUYEN_LIEU + ' vật cùng loại, cùng phẩm. Tỉ lệ đã cộng thưởng cấp lò. ' + GIAI_NO +
+  var GIAI_BANG = 'Mỗi lò ' + SO_NGUYEN_LIEU + ' vật cùng loại, cùng phẩm. Tỉ lệ đã cộng thưởng cấp lò. "Phí từ" là sàn; ' + GIAI_PHI + ' ' + GIAI_NO +
     '\nKhông nhận: vật đã khóa, đang lắp / trang bị, Lệnh bài, Nghịch Thiên, dị bảo.';
   // moRong: hiện chú thích thành chữ (hộp Giới thiệu); mặc định để trong ⓘ.
   function bangTiLe(h, moRong) {
     var d2 = h.ownerDocument, st = trangThai(), data = st && docData(st.run);
     var t = el(d2, 'table', 'vtdl-bang'), tr = el(d2, 'tr');
-    ['Phẩm', 'Tỉ lệ', 'Phí', 'Cảnh giới'].forEach(function (s) { tr.appendChild(el(d2, 'th', null, s)); });
+    ['Phẩm', 'Tỉ lệ', 'Phí từ', 'Nổ mất', 'Cảnh giới'].forEach(function (s) { tr.appendChild(el(d2, 'th', null, s)); });
     t.appendChild(tr);
     for (var p2 = 1; p2 <= PHAM_NGUYEN_LIEU_MAX; p2++) {
       var r = el(d2, 'tr'), c1 = el(d2, 'td');
@@ -1939,10 +2230,12 @@
       c1.appendChild(d2.createTextNode(' → '));
       c1.appendChild(nhanPham(d2, p2 + 1));
       r.appendChild(c1);
-      var c2 = el(d2, 'td');
+      var c2 = el(d2, 'td'), bai = demBai(data, p2);
       c2.appendChild(soTiLe(d2, tiLeLoVat(p2), coPity(data, p2)));
+      if (bai && bai < PITY_CAN) { c2.appendChild(d2.createTextNode(' ')); c2.appendChild(chipDemBai(d2, bai)); }
       r.appendChild(c2);
       r.appendChild(el(d2, 'td', null, soDep(BAC[p2].phi)));
+      r.appendChild(el(d2, 'td', p2 >= PHAM_NO_MAT_HET ? 'vtdl-thieu' : null, phanTram(tiLeMatNl(p2))));
       r.appendChild(el(d2, 'td', null, tenCanhGioi(yeuCauCanhGioi(p2 + 1))));
       t.appendChild(r);
     }
@@ -2062,15 +2355,19 @@
         oThienCo.appendChild(k('lo', 'empty', { text: 'Chọn vật trong túi' }));
       } else {
         var phamRa = hienTai.pham + 1, kho = khoThanhPham(content, hienTai.loai, phamRa, UI.he, UI.nl);
-        var baoDam = coPity(data, hienTai.pham), capLo = capLoHienTai(), phiVat = phiLoVat(hienTai.pham);
+        var baoDam = coPity(data, hienTai.pham), bai = demBai(data, hienTai.pham), capLo = capLoHienTai(), phiVat = phiLoVat(content, hienTai.pham);
         var tiLe = tiLeLoVat(hienTai.pham);
         // Thẻ chỉ số: tỉ lệ (màu theo mức) + phí.
         var hs = el(doc, 'div', 'vtdl-hang-chip');
-        hs.appendChild(theSo(doc, soTiLe(doc, tiLe, baoDam), 'Tỉ lệ', baoDam ? 'Lần trước nổ ở phẩm này: lần này chắc chắn thành.'
-          : 'Gốc ' + phanTram(BAC[hienTai.pham].tiLe) + (capLo > 1 ? ', lò ' + TEN_LO[capLo] + ' +' + Math.round(thuongCapLo(capLo) * 100) + '%' : '') + '.'));
+        hs.appendChild(theSo(doc, soTiLe(doc, tiLe, baoDam), 'Tỉ lệ', baoDam ? 'Bại ' + PITY_CAN + ' lần liền ở phẩm này: lần này chắc chắn thành.'
+          : 'Gốc ' + phanTram(BAC[hienTai.pham].tiLe) + (capLo > 1 ? ', lò ' + TEN_LO[capLo] + ' +' + Math.round(thuongCapLo(capLo) * 100) + '%' : '') +
+            '. Bại liền ' + bai + '/' + PITY_CAN + '.'));
         var phiNode = el(doc, 'span', (Number(nv.linhThach) || 0) >= phiVat ? null : 'vtdl-thieu');
+        if (UI.lo.length < SO_NGUYEN_LIEU) phiNode.appendChild(el(doc, 'span', 'hud-phu', '≥ '));
         phiNode.appendChild(k('lo', 'price', { amount: phiVat }));
-        hs.appendChild(theSo(doc, phiNode, UI.he || UI.nl ? 'Phí ×' + heSoDinhHuong(UI.he, UI.nl) : 'Phí'));
+        var giaNl = tongGiaNl(content, UI.lo), sanPhi = BAC[hienTai.pham].phi;
+        hs.appendChild(theSo(doc, phiNode, UI.he || UI.nl ? 'Phí ×' + heSoDinhHuong(UI.he, UI.nl) : 'Phí',
+          'Sàn ' + soDep(sanPhi) + ' · ' + Math.round(TI_LE_PHI_GIA * 100) + '% giá NL (' + soDep(giaNl) + ') = ' + soDep(Math.round(TI_LE_PHI_GIA * giaNl)) + '.\n' + GIAI_PHI));
         oThienCo.appendChild(hs);
         var tc = el(doc, 'div', 'vtdl-khung');
         var raNode = el(doc, 'span');
@@ -2083,9 +2380,14 @@
         var canCG = yeuCauCanhGioi(phamRa), duCG = (Number(nv.canhGioi) || 0) >= canCG;
         if (canCG > 0 || !duCG) tc.appendChild(dong(doc, 'Cảnh giới', el(doc, 'span', duCG ? 'vtdl-ok' : 'vtdl-thieu', (duCG ? '✓ ' : '✗ ') + tenCanhGioi(canCG))));
         var chipHang = el(doc, 'div', 'vtdl-hang-chip');
-        if (!baoDam) chipHang.appendChild(chipRuiRo(doc, 'Nổ: ' + Math.round((1 - TI_LE_GIU_NGUYEN_LIEU) * 100) + '% mất NL', GIAI_NO));
+        if (!baoDam) chipHang.appendChild(chipRuiRo(doc, chuoiNo(hienTai.pham), GIAI_NO));
+        if (!baoDam && bai) chipHang.appendChild(chipDemBai(doc, bai));
         var xsTT = thienTuong(capLo);
         chipHang.appendChild(chip(doc, chuoiThienTuong(xsTT), 'vtdl-vang', giaiThienTuong(xsTT)));
+        var boSo = khoThanhPham(content, hienTai.loai, phamRa), soMeta = metaHienTai().so;
+        var daGhi = boSo.filter(function (x) { return coTrongSo(soMeta, x); }).length;
+        if (boSo.length) chipHang.appendChild(chip(doc, '📜 ' + daGhi + '/' + boSo.length, daGhi >= boSo.length ? 'vtdl-ok' : null,
+          'Sổ: món của bộ này đã ra từ lò. Món mới +' + (DIEM_SO[phamRa] || 0) + ' điểm, đủ bộ +' + diemBo(boSo.length, phamRa) + '.'));
         var iChip = nutI(doc, (baoDam ? '' : GIAI_NO + '\n') + giaiThienTuong(xsTT));
         chipHang.appendChild(iChip.nut);
         tc.appendChild(chipHang);
@@ -2284,14 +2586,19 @@
     var phiNode = el(doc, 'span');
     phiNode.appendChild(el(doc, 'span', 'hud-phu', '≥ '));
     phiNode.appendChild(k('price', { amount: phiToiThieu }));
-    tc.appendChild(dong(doc, 'Ít nhất', hangTag(doc, el(doc, 'span', null, soLoToiThieu + ' lò ·'), phiNode), 'Khi không lò nào nổ. Lò nổ thì tốn thêm lượt, phí và nguyên liệu.'));
+    tc.appendChild(dong(doc, 'Ít nhất', hangTag(doc, el(doc, 'span', null, soLoToiThieu + ' lò ·'), phiNode),
+      'Ước tính khi không lò nào nổ, phí tính theo sàn từng phẩm (món của các bước sau chưa biết). Phí thật mỗi lò = sàn hoặc ' +
+      Math.round(TI_LE_PHI_GIA * 100) + '% tổng giá 3 món, lấy số lớn hơn. Lò nổ thì tốn thêm lượt, phí và nguyên liệu.'));
     var thieuLuot = lt.luot < soLoToiThieu;
     var luotNode = el(doc, 'span', thieuLuot ? 'vtdl-thieu' : 'vtdl-ok', lt.luot + ' / ' + soLoToiThieu);
     if (thieuLuot) luotNode.title = 'Không đủ lượt: lò sẽ dừng giữa chừng';
     tc.appendChild(dong(doc, 'Lượt', luotNode, thieuLuot ? 'Không đủ lượt cho cả chuỗi: lò sẽ dừng giữa chừng.' : ''));
     goc.appendChild(tc);
     var chipHang = el(doc, 'div', 'vtdl-hang-chip');
-    chipHang.appendChild(chipRuiRo(doc, 'Nổ: ' + Math.round((1 - TI_LE_GIU_NGUYEN_LIEU) * 100) + '% mất NL', GIAI_NO));
+    // Chuỗi đi qua các phẩm dau..dich-1: từ Thiên phẩm nổ là mất cả nguyên liệu.
+    var chuoiNoLien = L.lienDau >= PHAM_NO_MAT_HET ? chuoiNo(L.lienDau)
+      : L.lienDich - 1 >= PHAM_NO_MAT_HET ? 'Nổ: 50–100% mất NL' : chuoiNo(L.lienDau);
+    chipHang.appendChild(chipRuiRo(doc, chuoiNoLien, GIAI_NO));
     goc.appendChild(chipHang);
 
     var lyDo = lyDoBan(st.run) || (lt.luot < 1 ? 'Hết lượt' : '');
@@ -2310,10 +2617,12 @@
             ra.appendChild(d2.createTextNode(' ' + tenLoai(loai).toLowerCase()));
             w.appendChild(xnDau(d2, el(d2, 'span', 'vtdl-dinh', '鼎'), truocSau(d2, nhanPham(d2, dau), ra, true),
               el(d2, 'span', 'hud-phu', '≥ ' + soLoToiThieu + ' lò · rẻ nhất trước')));
-            w.appendChild(xnRuiRo(d2, 'Nổ: ' + Math.round((1 - TI_LE_GIU_NGUYEN_LIEU) * 100) + '% mất nguyên liệu lò đó'));
+            w.appendChild(xnRuiRo(d2, dau >= PHAM_NO_MAT_HET ? 'Nổ: mất cả nguyên liệu lò đó'
+              : dichP - 1 >= PHAM_NO_MAT_HET ? 'Nổ: 50% mất NL lò đó, từ ' + TEN_PHAM[PHAM_NO_MAT_HET] + ' mất cả'
+              : 'Nổ: ' + Math.round(tiLeMatNl(dau) * 100) + '% mất nguyên liệu lò đó'));
             if (thieuLuot) w.appendChild(xnRuiRo(d2, 'Thiếu lượt · dừng giữa chừng'));
             var ph = el(d2, 'span');
-            ph.appendChild(el(d2, 'span', null, '≥ '));
+            ph.appendChild(el(d2, 'span', null, 'từ '));
             ph.appendChild(k2('price', { amount: phiToiThieu }));
             w.appendChild(xnPhi(d2, k2, 0, [ph, '≥ ' + soLoToiThieu + ' lượt']));
           }
@@ -2367,16 +2676,27 @@
         onChange: function (v) { UI.loat.nhom = v; UI.loat.so = 1; c.veLai(); }
       }));
 
-      var bac = BAC[chon.pham];
       var linhThach = Number(nv.linhThach) || 0;
-      var toiDa = Math.min(lt.luot, Math.floor(chon.so / SO_NGUYEN_LIEU), Math.floor(linhThach / bac.phi));
+      // Phí từng lò theo đúng thứ tự lò lấy vật (rẻ nhất trước, mỗi lò 3 món) — cùng công thức phiLo với hành động.
+      // Lò nổ mà giữ nguyên liệu thì lò sau dùng lại món rẻ đó nên phí thật ≤ ước tính này.
+      var soLoNl = Math.floor(chon.so / SO_NGUYEN_LIEU);
+      var nlTatCa = layRe(nguyenLieuNhom(nv, content, chon.loai, chon.pham), soLoNl * SO_NGUYEN_LIEU);
+      var phiCacLo = [], luyKe = 0, loDuLT = 0;
+      for (var iLo = 0; iLo + SO_NGUYEN_LIEU <= nlTatCa.length; iLo += SO_NGUYEN_LIEU) {
+        var pl = phiLo(content, nlTatCa.slice(iLo, iLo + SO_NGUYEN_LIEU), chon.pham);
+        phiCacLo.push(pl);
+        luyKe += pl;
+        if (luyKe <= linhThach) loDuLT++;
+      }
+      var phiDau = phiCacLo.length ? phiCacLo[0] : BAC[chon.pham].phi;
+      var toiDa = Math.min(lt.luot, soLoNl, loDuLT);
       UI.loat.so = Math.max(1, Math.min(UI.loat.so, Math.max(1, toiDa)));
       var hang = el(doc, 'div', 'vtdl-hang');
       hang.style.justifyContent = 'flex-start';
       hang.appendChild(el(doc, 'span', null, 'Số lò'));
       hang.appendChild(k('stepper', { value: UI.loat.so, min: 1, max: Math.max(1, toiDa), onChange: function (v) { UI.loat.so = Number(v) || 1; c.veLai(); } }));
       var toiDaNode = el(doc, 'span', toiDa < 1 ? 'vtdl-thieu' : 'hud-phu', '/ ' + Math.max(0, toiDa));
-      var giaiToiDa = 'Tối đa theo lượt (' + lt.luot + '), nguyên liệu (' + Math.floor(chon.so / SO_NGUYEN_LIEU) + ' lò), linh thạch (' + Math.floor(linhThach / bac.phi) + ' lò).';
+      var giaiToiDa = 'Tối đa theo lượt (' + lt.luot + '), nguyên liệu (' + soLoNl + ' lò), linh thạch (' + loDuLT + ' lò).';
       toiDaNode.title = giaiToiDa;
       hang.appendChild(toiDaNode);
       var iToiDa = nutI(doc, giaiToiDa);
@@ -2385,16 +2705,23 @@
       goc.appendChild(iToiDa.hop);
 
       var n = UI.loat.so;
-      var baoDam = coPity(data, chon.pham);
+      var baoDam = coPity(data, chon.pham), bai = demBai(data, chon.pham);
       // Tỉ lệ mỗi lò ĐÃ cộng thưởng cấp lò (cùng công thức với hành động dung_hop_loat → luyenMotLo).
       var tiLe = tiLeLoVat(chon.pham);
-      var kyVong = (baoDam ? 1 : tiLe) + (n - 1) * tiLe;
+      // Kỳ vọng theo luật bảo đảm 2 lần bại liền (tính cả số lần đang bại), và nguyên liệu mất khi nổ.
+      var kyVong = kyVongThanh(tiLe, bai, n);
+      var nlMat = (n - kyVong) * SO_NGUYEN_LIEU * tiLeMatNl(chon.pham);
+      var phiN = phiCacLo.slice(0, n).reduce(function (s, x) { return s + x; }, 0) || n * phiDau;
+      var soMot = function (x) { return String(Math.round(x * 10) / 10).replace('.', ','); };
       var hs = el(doc, 'div', 'vtdl-hang-chip');
-      hs.appendChild(theSo(doc, soTiLe(doc, tiLe, false), 'Mỗi lò', baoDam ? 'Lò đầu bảo đảm thành (lần trước nổ ở phẩm này).' : ''));
-      hs.appendChild(theSo(doc, '≈ ' + String(Math.round(kyVong * 10) / 10).replace('.', ',') + '/' + n, 'Kỳ vọng', '', mauTiLe(kyVong / n)));
-      var phiNode = el(doc, 'span', linhThach >= n * bac.phi ? null : 'vtdl-thieu');
-      phiNode.appendChild(k('price', { amount: n * bac.phi }));
-      hs.appendChild(theSo(doc, phiNode, n + ' lượt'));
+      hs.appendChild(theSo(doc, soTiLe(doc, tiLe, false), 'Mỗi lò', baoDam ? 'Lò đầu bảo đảm thành (bại ' + PITY_CAN + ' lần liền ở phẩm này).'
+        : 'Bại liền ' + bai + '/' + PITY_CAN + ': đủ ' + PITY_CAN + ' thì lò kế chắc thành.'));
+      hs.appendChild(theSo(doc, '≈ ' + soMot(kyVong) + '/' + n, 'Kỳ vọng', 'Số lò thành kỳ vọng, đã tính bảo đảm khi bại ' + PITY_CAN + ' lần liền.', mauTiLe(kyVong / n)));
+      if (nlMat > 0.05) hs.appendChild(theSo(doc, '≈ ' + soMot(nlMat), 'NL nổ mất', 'Số nguyên liệu kỳ vọng mất do nổ lò. ' + GIAI_NO, 'vtdl-giam'));
+      var phiNode = el(doc, 'span', linhThach >= phiN ? null : 'vtdl-thieu');
+      phiNode.appendChild(el(doc, 'span', 'hud-phu', '≤ '));
+      phiNode.appendChild(k('price', { amount: phiN }));
+      hs.appendChild(theSo(doc, phiNode, n + ' lượt', 'Phí từng lò theo món sẽ dùng (rẻ nhất trước). ' + GIAI_PHI + ' Lò nổ giữ nguyên liệu thì lò sau dùng lại món rẻ, phí thật có thể thấp hơn.'));
       goc.appendChild(hs);
       var tc = el(doc, 'div', 'vtdl-khung');
       var raNode = el(doc, 'span');
@@ -2407,7 +2734,8 @@
       var canCG = yeuCauCanhGioi(chon.pham + 1), duCG = (Number(nv.canhGioi) || 0) >= canCG;
       if (canCG > 0 || !duCG) tc.appendChild(dong(doc, 'Cảnh giới', el(doc, 'span', duCG ? 'vtdl-ok' : 'vtdl-thieu', (duCG ? '✓ ' : '✗ ') + tenCanhGioi(canCG))));
       var chipHang = el(doc, 'div', 'vtdl-hang-chip');
-      chipHang.appendChild(chipRuiRo(doc, 'Nổ: ' + Math.round((1 - TI_LE_GIU_NGUYEN_LIEU) * 100) + '% mất NL', GIAI_NO));
+      chipHang.appendChild(chipRuiRo(doc, chuoiNo(chon.pham), GIAI_NO));
+      if (!baoDam && bai) chipHang.appendChild(chipDemBai(doc, bai));
       tc.appendChild(chipHang);
       goc.appendChild(tc);
 
@@ -2426,7 +2754,7 @@
       if (lyDoBan(st.run)) lyDo = lyDoBan(st.run);
       else if (lt.luot < 1) lyDo = 'Hết lượt';
       else if (!duCG) lyDo = 'Cần ' + tenCanhGioi(canCG);
-      else if (linhThach < bac.phi) lyDo = 'Thiếu ' + soDep(bac.phi - linhThach) + ' linh thạch';
+      else if (linhThach < phiDau) lyDo = 'Thiếu ' + soDep(phiDau - linhThach) + ' linh thạch';
       else if (!khoThanhPham(content, chon.loai, chon.pham + 1).length) lyDo = 'Chưa có ' + tenLoai(chon.loai).toLowerCase() + ' ' + TEN_PHAM[chon.pham + 1] + ' để thành hình';
       if (lyDo) goc.appendChild(el(doc, 'div', 'vtdl-ly-do', lyDo));
       var nut = el(doc, 'div', 'vtdl-nut-chinh');
@@ -2445,12 +2773,17 @@
               w.appendChild(vao);
               var hs2 = el(d2, 'div', 'vtdl-hang-chip');
               hs2.appendChild(theSo(d2, soTiLe(d2, tiLe, false), 'Mỗi lò'));
-              hs2.appendChild(theSo(d2, '≈ ' + String(Math.round(kyVong * 10) / 10).replace('.', ',') + '/' + n, 'Kỳ vọng', '', mauTiLe(kyVong / n)));
+              hs2.appendChild(theSo(d2, '≈ ' + soMot(kyVong) + '/' + n, 'Kỳ vọng', '', mauTiLe(kyVong / n)));
+              if (!baoDam && bai) hs2.appendChild(chipDemBai(d2, bai));
               w.appendChild(hs2);
-              // Đúng theo hành động: lò nổ luôn mất phí + lượt; 50% giữ nguyên liệu, 50% mất cả nguyên liệu của lò đó.
-              w.appendChild(xnRuiRo(d2, 'Lò nổ: ' + Math.round(TI_LE_GIU_NGUYEN_LIEU * 100) + '% chỉ mất phí, ' +
+              // Đúng theo hành động: lò nổ luôn mất phí + lượt; dưới Thiên phẩm 50% giữ nguyên liệu, từ Thiên mất cả.
+              w.appendChild(xnRuiRo(d2, chon.pham >= PHAM_NO_MAT_HET ? 'Lò nổ: mất cả ' + SO_NGUYEN_LIEU + ' NL + phí'
+                : 'Lò nổ: ' + Math.round(TI_LE_GIU_NGUYEN_LIEU * 100) + '% chỉ mất phí, ' +
                 (100 - Math.round(TI_LE_GIU_NGUYEN_LIEU * 100)) + '% mất cả ' + SO_NGUYEN_LIEU + ' NL'));
-              w.appendChild(xnPhi(d2, k2, n * bac.phi, [n + ' lượt']));
+              var phL = el(d2, 'span');
+              phL.appendChild(el(d2, 'span', null, '≤ '));
+              phL.appendChild(k2('price', { amount: phiN }));
+              w.appendChild(xnPhi(d2, k2, 0, [phL, n + ' lượt']));
             }
           }).then(function (ok) {
             if (!ok) return;
@@ -3139,7 +3472,7 @@
     s.title = 'Lò ' + TEN_LO[cap] + ' phẩm';
     return s;
   }
-  var TEN_LOAI_NK = { vat: 'Vật', mua: 'Lượt', cap: 'Lò', ngu: 'Ngự linh', nuot: 'Cắn nuốt', tay: 'Tẩy dòng' };
+  var TEN_LOAI_NK = { vat: 'Vật', mua: 'Lượt', cap: 'Lò', ngu: 'Ngự linh', nuot: 'Cắn nuốt', tay: 'Tẩy dòng', doi: 'Đổi điểm' };
 
   // Dòng checklist ✓/✗ cho điều kiện thăng lò.
   function dongDieuKien(doc, dat, nhan, giaTri) {
@@ -3158,7 +3491,7 @@
       var st = trangThai();
       var goc = el(doc, 'div', 'vtdl');
       host.appendChild(goc);
-      var meta = metaHienTai(), cap = capLoCua(meta), soLan = Number(meta.soLan) || 0;
+      var loK = loKiepHienTai(), cap = capLoCua(loK), soLan = Number(loK.soLan) || 0;
       var tt = thienTuong(cap);
 
       // --- Lò hiện tại ---
@@ -3167,14 +3500,14 @@
       the.appendChild(bieuTuongLo(doc, cap, true));
       var tt1 = el(doc, 'div', 'vtdl-cot');
       var tenNode = el(doc, 'b', 'bnv-pham pham-' + cap, 'Lò ' + TEN_LO[cap] + ' · ' + cap + '/' + CAP_LO_MAX);
-      var iLo = nutI(doc, MO_TA_LO[cap] + '\nCấp lò giữ nguyên qua mọi kiếp. Thưởng tỉ lệ áp cho vật phẩm và ngự linh.');
+      var iLo = nutI(doc, MO_TA_LO[cap] + '\nCấp lò chỉ giữ trong kiếp này: kiếp mới bắt đầu lại lò Phàm. Thưởng tỉ lệ áp cho vật phẩm và ngự linh.');
       tenNode.appendChild(iLo.nut);
       tt1.appendChild(tenNode);
       tt1.appendChild(iLo.hop);
       var hs = el(doc, 'div', 'vtdl-hang-chip');
       hs.appendChild(theSo(doc, '+' + Math.round(thuongCapLo(cap) * 100) + '%', 'Tỉ lệ', '', 'vtdl-tl-cao'));
       hs.appendChild(theSo(doc, chuoiThienTuong(tt).replace('✦ ', ''), '✦ Thiên tượng', giaiThienTuong(tt), 'vtdl-vang'));
-      hs.appendChild(theSo(doc, soDep(soLan), 'Đã khai', 'Tổng số lần khai lò, cộng dồn mọi kiếp.'));
+      hs.appendChild(theSo(doc, soDep(soLan), 'Đã khai', 'Số lần khai lò trong kiếp này (mọi thẻ).'));
       tt1.appendChild(hs);
       the.appendChild(tt1);
       goc.appendChild(the);
@@ -3258,7 +3591,7 @@
 
       // --- Hỏi xác nhận (3 mức) ---
       var hangHoi = el(doc, 'div', 'vtdl-hang-hoi'), mh = mucHoi();
-      hangHoi.appendChild(tieuDeI(doc, 'Hỏi xác nhận', 'Luôn hỏi: mọi thao tác.\nKhi mất đồ: bỏ hỏi Khai lò đơn và Mua lượt.\nÍt hỏi: bỏ hỏi thêm Hàng loạt và Liên hoàn.\nDung hợp / Cắn nuốt / Tẩy dòng ngự linh và Thăng cấp lò luôn hỏi.'));
+      hangHoi.appendChild(tieuDeI(doc, 'Hỏi xác nhận', 'Luôn hỏi: mọi thao tác.\nKhi mất đồ: bỏ hỏi Khai lò đơn và Mua lượt.\nÍt hỏi: bỏ hỏi thêm Hàng loạt và Liên hoàn.\nDung hợp / Cắn nuốt / Tẩy dòng ngự linh, Thăng cấp lò và Đổi điểm sổ luôn hỏi.'));
       var nhomHoi = el(doc, 'div', 'vtdl-nhom-hoi');
       TEN_MUC_HOI.forEach(function (t, i) {
         nhomHoi.appendChild(k('button', { text: t, kind: i === mh ? 'chinh' : 'nho', onClick: function () { if (i !== mucHoi()) { datMucHoi(i); c.veLai(); } } }));
@@ -3305,6 +3638,142 @@
         }
       }));
     });
+  }
+
+  /* ======================== Thẻ: Sổ thành tựu (1.16.0) ======================== */
+
+  var GIAI_SO = 'Món lần đầu ra từ lò vật phẩm (cả Song phẩm, Hàng loạt, Liên hoàn) được ghi sổ và cộng điểm: ' +
+    'Hoàng ' + DIEM_SO[2] + ' · Huyền ' + DIEM_SO[3] + ' · Địa ' + DIEM_SO[4] + ' · Thiên ' + DIEM_SO[5] + ' · Tiên ' + DIEM_SO[6] + ' · Thần ' + DIEM_SO[7] +
+    '. Đủ cả bộ (cùng loại, cùng phẩm) thưởng thêm ' + Math.round(THUONG_BO * 100) + '% điểm của bộ. Sổ và điểm giữ qua mọi kiếp.';
+  function chuoiDiem(n) { return '◈ ' + soDep(n); }
+  // Đầu thẻ Sổ: ◈ điểm còn · 📜 n/N món · bộ đủ.
+  function dauSo(c) {
+    var doc = c.doc, m = metaHienTai(), idx = chiMucSo(TT.content), so = m.so, n = 0, du = 0;
+    idx.ds.forEach(function (key) {
+      var b = idx.bo[key], co = 0;
+      b.ids.forEach(function (id) { if (coTrongSo(so, id)) co++; });
+      n += co;
+      if (co >= b.ids.length) du++;
+    });
+    var hs = el(doc, 'div', 'vtdl-hang-chip');
+    hs.appendChild(theSo(doc, chuoiDiem(diemCon(m)), 'Điểm còn', GIAI_SO + '\nĐã kiếm ' + soDep(Number(m.diemTong) || 0) + ', đã đổi ' + soDep(Number(m.diemDung) || 0) + '.', 'vtdl-vang'));
+    hs.appendChild(theSo(doc, '📜 ' + soDep(n) + '/' + soDep(idx.tong), 'Món'));
+    hs.appendChild(theSo(doc, du + '/' + idx.ds.length, 'Bộ đủ', '', du ? 'vtdl-tl-cao' : null));
+    return { node: hs, m: m, idx: idx };
+  }
+
+  function mountSoBo(host) {
+    return khungTuVe(host, function (c) {
+      var doc = c.doc, k = c.k, goc = el(doc, 'div', 'vtdl');
+      host.appendChild(goc);
+      var dau = dauSo(c), m = dau.m, idx = dau.idx, so = m.so, boDa = m.boDaThuong || {};
+      goc.appendChild(dau.node);
+      var dsLoai = Object.keys(idx.theoLoai).sort(function (a, b) { return thuTuLoai(a) - thuTuLoai(b); });
+      if (!dsLoai.length) { goc.appendChild(k('empty', { text: 'Chưa có bộ nào' })); return; }
+      if (dsLoai.indexOf(UI.so.loai) < 0) UI.so.loai = dsLoai[0];
+      function demBo(key) { var co = 0; idx.bo[key].ids.forEach(function (id) { if (coTrongSo(so, id)) co++; }); return co; }
+      goc.appendChild(k('select', {
+        value: UI.so.loai,
+        options: dsLoai.map(function (l) {
+          var co = 0, tong = 0;
+          idx.theoLoai[l].forEach(function (key) { co += demBo(key); tong += idx.bo[key].ids.length; });
+          return { value: l, label: tenLoai(l), hint: co + '/' + tong };
+        }),
+        onChange: function (v) { UI.so.loai = v; UI.so.mo = ''; c.veLai(); }
+      }));
+      var ds = el(doc, 'div', 'vtdl-cot');
+      idx.theoLoai[UI.so.loai].forEach(function (key) {
+        var b = idx.bo[key], co = demBo(key), tong = b.ids.length, mo = UI.so.mo === key;
+        var hang = el(doc, 'button', 'vtdl-bo-hang' + (mo ? ' mo' : ''));
+        hang.type = 'button';
+        hang.setAttribute('aria-expanded', mo ? 'true' : 'false');
+        hang.appendChild(nhanPham(doc, b.pham));
+        hang.appendChild(k('progress', { value: co, max: tong, showValue: true, tone: co >= tong ? 'green' : 'gold' }));
+        if (boDa[key]) hang.appendChild(chip(doc, '✓ đã thưởng', 'vtdl-ok', 'Đã nhận thưởng đủ bộ'));
+        else hang.appendChild(chip(doc, '+' + diemBo(tong, b.pham), co >= tong ? 'vtdl-ok' : 'hud-phu', 'Đủ bộ thưởng thêm ' + diemBo(tong, b.pham) + ' điểm'));
+        hang.addEventListener('click', function () { UI.so.mo = mo ? '' : key; c.veLai(); });
+        ds.appendChild(hang);
+        if (!mo) return;
+        // Lưới icon chỉ vẽ cho bộ đang mở (bộ công pháp / pháp khí có tới ~70 món).
+        var luoi = el(doc, 'div', 'vtdl-so-luoi');
+        b.ids.forEach(function (id) {
+          var co1 = coTrongSo(so, id), o = el(doc, 'span', 'vtdl-so-o' + (co1 ? '' : ' chua'));
+          o.appendChild(k('itemTile', { id: id }));   // itemTile: rê / giữ để xem thẻ vật phẩm của game
+          o.title = ((TT.content.items.get(id) || {}).ten || id) + (co1 ? ' ✓' : ' · chưa ra');
+          luoi.appendChild(o);
+        });
+        ds.appendChild(luoi);
+      });
+      goc.appendChild(ds);
+    });
+  }
+
+  function mountSoDoi(host) {
+    return khungTuVe(host, function (c) {
+      var doc = c.doc, k = c.k, goc = el(doc, 'div', 'vtdl');
+      host.appendChild(goc);
+      var dau = dauSo(c), con = diemCon(dau.m), st = trangThai(), content = TT.content;
+      goc.appendChild(dau.node);
+      var tatCa = dsDoiDiem(content);
+      if (!tatCa.length) { goc.appendChild(k('empty', { text: 'Chưa có món đổi được' })); return; }
+      var coPham = {};
+      tatCa.forEach(function (id) { coPham[phamCua(content.items.get(id))] = true; });
+      var phamOpts = [{ value: TAT_CA, label: 'Tất cả phẩm' }];
+      Object.keys(coPham).map(Number).sort(function (a, b) { return a - b; }).forEach(function (p) {
+        phamOpts.push({ value: String(p), label: TEN_PHAM[p], hint: chuoiDiem(GIA_DOI[p]) });
+      });
+      if (UI.so.pham !== TAT_CA && !coPham[UI.so.pham]) UI.so.pham = TAT_CA;
+      goc.appendChild(tieuDeI(doc, 'Đổi điểm', 'Chỉ món "chỉ khai bảo" (không mua, không luyện ra được). Giá theo phẩm: ' +
+        [1, 2, 3, 4, 5, 6, 7].map(function (p) { return TEN_PHAM[p].replace(' phẩm', '') + ' ' + GIA_DOI[p]; }).join(' · ') + ' điểm. Món vào túi ngay.'));
+      goc.appendChild(k('select', { value: UI.so.pham, options: phamOpts, onChange: function (v) { UI.so.pham = v; c.veLai(); } }));
+      var ban = !st ? 'Chưa vào kiếp nào' : lyDoBan(st.run);
+      var luoi = el(doc, 'div', 'vtdl-doi-luoi');
+      tatCa.forEach(function (id) {
+        var it = content.items.get(id), p = phamCua(it), gia = GIA_DOI[p];
+        if (UI.so.pham !== TAT_CA && String(p) !== UI.so.pham) return;
+        var du = con >= gia, lyDo = ban || (du ? '' : 'Thiếu ' + soDep(gia - con) + ' điểm');
+        var o = el(doc, 'div', 'vtdl-doi-o' + (du ? '' : ' mo'));
+        var ic = el(doc, 'span');
+        ic.appendChild(k('itemTile', { id: id }));
+        ic.title = it.ten;
+        o.appendChild(ic);
+        o.appendChild(el(doc, 'span', 'vtdl-ten-o bnv-pham pham-' + p, it.ten));
+        o.appendChild(el(doc, 'b', du ? 'vtdl-vang' : 'vtdl-thieu', chuoiDiem(gia)));
+        o.appendChild(k('button', {
+          text: 'Đổi', kind: 'nho', disabled: !!lyDo, tip: lyDo || undefined,
+          onClick: function () {
+            xacNhanThe({
+              loai: 'doi', title: 'Đổi điểm?', ok: 'Đổi',
+              mount: function (w, k2, d2) {
+                var ten = el(d2, 'b', 'bnv-pham pham-' + p, it.ten);
+                w.appendChild(xnDau(d2, k2('itemIcon', { id: id, size: 44 }), ten,
+                  hangTag(d2, el(d2, 'span', 'hud-phu', 'Điểm'), truocSau(d2, chuoiDiem(con), chuoiDiem(con - gia), false))));
+                var r = el(d2, 'div', 'vtdl-xn-phi');
+                r.appendChild(el(d2, 'span', null, 'Tốn'));
+                r.appendChild(el(d2, 'b', 'vtdl-giam', chuoiDiem(gia) + ' điểm'));
+                r.appendChild(el(d2, 'span', null, '· không hoàn'));
+                w.appendChild(r);
+              }
+            }).then(function (ok) {
+              if (!ok) return;
+              try {
+                var kq = goiHanhDong('doi_diem', { id: id });
+                if (kq) MOD.ui.toast('Đã đổi · ' + it.ten);
+              } catch (e) { MOD.log('Lỗi đổi điểm: ' + loiCua(e)); MOD.ui.toast('Lò trục trặc, xem Nhật ký mod.'); }
+            });
+          }
+        }));
+        luoi.appendChild(o);
+      });
+      goc.appendChild(luoi);
+    });
+  }
+
+  function mountSoTab(host) {
+    return mountTheCon(host, 'tabSo', [
+      { id: 'bo', title: 'Bộ', mount: mountSoBo },
+      { id: 'doi', title: 'Đổi điểm', mount: mountSoDoi }
+    ]);
   }
 
   function mountNgu(host) { return mountLoNgu(host, 'ngu'); }
@@ -3357,13 +3826,15 @@
   }
   function hanhDongCaiDat(env, arg, ctx) {
     try {
+      // Lấy dữ liệu kiếp (và d.lo) TRƯỚC khi ghi meta: kiếp đang dở của bản cũ còn đọc cấp lò cũ từ meta (xem layData).
+      var d = null;
+      try { d = ctx.data() ? layData(ctx) : null; } catch (e1) { d = null; }   // chưa vào kiếp: chỉ có meta
       var m = metaGop(ctx);
       if (arg && typeof arg.tuKiemTra === 'boolean') m.tuKiemTra = arg.tuKiemTra;
       if (arg && typeof arg.xacNhan === 'number') m.xacNhan = Math.max(0, Math.min(2, Math.round(arg.xacNhan)));
       ctx.setMetaData(m);
       try {
-        if (ctx.data()) {
-          var d = saoChep(ctx.data());
+        if (d) {
           // Ghi giá trị mới vào bản sao trong kiếp TRƯỚC khi gộp, nếu không bản sao cũ sẽ đè lại (vd tắt tự kiểm không ăn).
           d.metaSao = saoChep(d.metaSao || {});
           if (typeof m.tuKiemTra === 'boolean') d.metaSao.tuKiemTra = m.tuKiemTra;
@@ -3671,8 +4142,16 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '1.15.0';
+  var PHIEN_BAN = '1.16.0';
   var RELEASE_NOTES = [
+    { ban: '1.16.0', muc: [
+      'Phí lò vật phẩm theo giá nguyên liệu: 30% tổng giá 3 món bỏ vào (không thấp hơn phí cũ của phẩm đó). Định hướng vẫn ×2 / ×3.',
+      'Bảo đảm mới: bại 2 lần liền ở cùng phẩm thì lần sau chắc thành (lò hiện đếm 0/2, 1/2). Ngự linh giữ như cũ.',
+      'Nổ lò với nguyên liệu Thiên phẩm trở lên: mất cả 3 món. Dưới Thiên vẫn 50% giữ được.',
+      'Thẻ 📜 Sổ mới: món lần đầu ra từ lò được ghi sổ và cộng điểm (Hoàng 1 → Thần 30), đủ bộ thưởng thêm 50%. Sổ và điểm giữ qua mọi kiếp.',
+      'Đổi điểm lấy món chỉ khai bảo (20 → 1.200 điểm theo phẩm). Hộp kết quả lò hiện "📜 Mới +điểm".',
+      'Lò không còn giữ cấp qua kiếp: mỗi kiếp bắt đầu lại lò Phàm, số lần khai 0. Sổ thành tựu và điểm vẫn giữ. Kiếp đang chơi khi cập nhật vẫn giữ lò hiện có tới hết kiếp.'
+    ] },
     { ban: '1.15.0', muc: [
       'Dung công pháp / pháp khí: thêm ô Ngự linh để thành phẩm chỉ ra món ngự linh loại Thú, Khôi lỗi, Hồn, Thi hoặc Trùng. Phí ×2; chọn cả Hệ và Ngự linh thì ×3.',
       'Công pháp / pháp khí ngự linh (91 món, phẩm Hoàng → Thần) nay ra được từ lò, kể cả khi dung ngẫu nhiên. Đồ trấn phái, dị bảo, nghịch thiên vẫn không ra.'
@@ -3817,16 +4296,22 @@
         muc('Vật phẩm', [
           SO_NGUYEN_LIEU + ' vật cùng loại, cùng phẩm (mọi loại trừ Lệnh bài) + linh thạch → 1 vật ngẫu nhiên cùng loại, phẩm kế tiếp.',
           'Chọn như Túi đồ: vật đầu tiên quyết định loại và phẩm. Vật đã khóa, đang lắp, đang trang bị, Nghịch Thiên, dị bảo không bỏ vào lò được.',
-          'Tỉ lệ: Phàm 100%, mỗi phẩm giảm 10%. Thất bại luôn mất linh thạch; ' + Math.round(TI_LE_GIU_NGUYEN_LIEU * 100) + '% cơ hội giữ lại nguyên liệu, còn lại mất cả nguyên liệu. Lần sau ở cùng phẩm chắc chắn thành.',
+          'Phí mỗi lò: sàn theo phẩm hoặc ' + Math.round(TI_LE_PHI_GIA * 100) + '% tổng giá ' + SO_NGUYEN_LIEU + ' món bỏ vào, lấy số lớn hơn (định hướng nhân thêm). Món càng đắt phí càng cao.',
+          'Tỉ lệ: Phàm 100%, mỗi phẩm giảm 10%. Thất bại luôn mất linh thạch; nguyên liệu dưới ' + TEN_PHAM[PHAM_NO_MAT_HET] + ' có ' + Math.round(TI_LE_GIU_NGUYEN_LIEU * 100) + '% cơ hội giữ lại, từ ' + TEN_PHAM[PHAM_NO_MAT_HET] + ' trở lên mất cả ' + SO_NGUYEN_LIEU + ' món.',
+          'Bảo đảm: bại ' + PITY_CAN + ' lần liền ở cùng phẩm thì lần sau ở phẩm đó chắc chắn thành. Thành công thì đếm lại từ 0.',
           'Thành phẩm là vật thường, giao dịch được, cộng dồn vào ô sẵn có.'
         ]);
         muc('Hàng loạt', [
-          'Chọn nhóm cùng loại, cùng phẩm và số lò. Lò tự lấy vật rẻ nhất; mỗi lò ' + SO_NGUYEN_LIEU + ' vật, 1 lượt, tung riêng, bảo đảm vẫn tính nối tiếp.',
+          'Chọn nhóm cùng loại, cùng phẩm và số lò. Lò tự lấy vật rẻ nhất; mỗi lò ' + SO_NGUYEN_LIEU + ' vật, 1 lượt, tung riêng, phí tính theo món của lò đó, đếm bại liền vẫn tính nối tiếp.',
           'Luyện liên hoàn: chọn phẩm đầu và phẩm đích; lò tự khai nối tiếp, thành phẩm bậc dưới dùng tiếp cho bậc trên, dừng khi ra vật phẩm đích.'
         ]);
         muc('Định hướng & thiên tượng', [
           'Thẻ Vật phẩm: chọn hệ cho thành phẩm (Kim, Mộc, Thủy, Hỏa, Thổ, Lôi, Băng, Phong, Ám), phí ×' + HE_SO_PHI_DINH_HUONG + '. Công pháp / pháp khí còn chọn được loại ngự linh (Thú, Khôi lỗi, Hồn, Thi, Trùng), phí ×' + HE_SO_PHI_DINH_HUONG + '; chọn cả hệ và ngự linh thì phí ×' + HE_SO_PHI_HAI_DINH_HUONG + '.',
           'Khi lò thành có thể gặp thiên tượng: Song phẩm (ra thêm 1 vật), Hoàn lượt, Hoàn phí. Lò Phàm 2% / 2% / 3%, mỗi cấp lò +0,5%, tối đa 5%.'
+        ]);
+        muc('Sổ thành tựu', [
+          GIAI_SO,
+          'Thẻ 📜 Sổ: xem từng bộ (món đã ra rõ, chưa ra mờ) và đổi điểm lấy món chỉ khai bảo. Giá theo phẩm: ' + [1, 2, 3, 4, 5, 6, 7].map(function (p) { return GIA_DOI[p]; }).join(' / ') + ' điểm (Phàm → Thần).'
         ]);
         muc('Ngự linh', [
           SO_NGU_LINH + ' con cùng loại, cùng huyết mạch, cùng giống (không cần cùng giai). Con chọn đầu là con chính.',
@@ -3843,8 +4328,8 @@
         ]);
         muc('Lò', [
           'Lò 7 cấp: Phàm → Hoàng → Huyền → Địa → Thiên → Tiên → Thần. Mỗi cấp +1% tỉ lệ thành (tối đa +5%) và tăng thiên tượng.',
-          'Thăng cấp: đủ số lần khai lò (mọi kiếp), linh thạch, ' + SO_NGUYEN_LIEU_CAP_LO + ' nguyên liệu đúng phẩm cấp mới, và nghề (đan, khí, phù, trận, mỗi bậc là 1 nghề khác nhau): Hoàng 1 Sư · Huyền 2 Sư · Địa 2 Đại sư · Thiên 3 Tông · Tiên 2 Thánh + 1 Tông · Thần cả 4 nghề Thánh. Số lần khai: 40 · 100 · 200 · 400 · 700 · 1200.',
-          'Cấp lò giữ nguyên qua mọi kiếp.',
+          'Thăng cấp: đủ số lần khai lò (trong kiếp), linh thạch, ' + SO_NGUYEN_LIEU_CAP_LO + ' nguyên liệu đúng phẩm cấp mới, và nghề (đan, khí, phù, trận, mỗi bậc là 1 nghề khác nhau): Hoàng 1 Sư · Huyền 2 Sư · Địa 2 Đại sư · Thiên 3 Tông · Tiên 2 Thánh + 1 Tông · Thần cả 4 nghề Thánh. Số lần khai: 40 · 100 · 200 · 400 · 700 · 1200.',
+          'Cấp lò và số lần khai chỉ tính trong kiếp: mỗi kiếp mới bắt đầu lại lò Phàm, 0 lần. Sổ thành tựu và điểm vẫn giữ.',
           'Mua thêm lượt (nút + cạnh thanh Lượt dung hợp): ' + giaMuaLuot(0) + ' / ' + giaMuaLuot(1) + ' / ' + giaMuaLuot(2) + ' linh thạch, tối đa ' + MUA_LUOT_TOI_DA + ' lượt mỗi năm. Nhật ký lưu ' + NHAT_KY_TOI_DA + ' lần gần nhất.'
         ]);
         w.appendChild(el(doc, 'h3', null, 'Bảng tỉ lệ vật phẩm'));
@@ -3915,7 +4400,7 @@
       var h1 = el(c.doc, 'div', 'vtdl-dau-hang');
       h1.appendChild(bieuTuongLo(c.doc, cap, false));
       var ten = el(c.doc, 'span', 'vtdl-ten-lo bnv-pham pham-' + cap, 'Lò ' + TEN_LO[cap]);
-      var iLo = nutI(c.doc, MO_TA_LO[cap] + '\nTỉ lệ +' + Math.round(thuongCapLo(cap) * 100) + '% · ' + giaiThienTuong(thienTuong(cap)) + '\nCấp lò giữ qua mọi kiếp (thẻ Lò).');
+      var iLo = nutI(c.doc, MO_TA_LO[cap] + '\nTỉ lệ +' + Math.round(thuongCapLo(cap) * 100) + '% · ' + giaiThienTuong(thienTuong(cap)) + '\nCấp lò chỉ trong kiếp này (thẻ Lò).');
       ten.appendChild(iLo.nut);
       h1.appendChild(ten);
       oTrangThai.appendChild(h1);
@@ -3956,7 +4441,7 @@
       oTrangThai.appendChild(h2);
     });
 
-    // Gộp thẻ cũ (Vật phẩm / Hàng loạt / Ngự linh / Cắn nuốt / Tẩy dòng) về 4 thẻ.
+    // Gộp thẻ cũ (Vật phẩm / Hàng loạt / Ngự linh / Cắn nuốt / Tẩy dòng) về các thẻ chính (1.16.0: thêm thẻ Sổ).
     var CU = { loat: ['vat', 'tabVat', 'loat'], nuot: ['ngu', 'tabNgu', 'nuot'], tay: ['ngu', 'tabNgu', 'tay'] };
     if (CU[UI.tab]) { UI[CU[UI.tab][1]] = CU[UI.tab][2]; UI.tab = CU[UI.tab][0]; }
     var tabs = MOD.ui.kit.tabs({
@@ -3965,6 +4450,7 @@
         { id: 'vat', title: '丹 Vật', mount: mountVatTab },
         { id: 'ngu', title: '獸 Ngự linh', mount: mountNguTab },
         { id: 'lo', title: '鼎 Lò', mount: mountLoTab },
+        { id: 'so', title: '📜 Sổ', mount: mountSoTab },
         { id: 'capnhat', title: coBanMoi() ? '⟳ Cập nhật •' : '⟳ Cập nhật', mount: mountCapNhat }
       ],
       onChange: function (v) { UI.tab = v; }
@@ -4087,6 +4573,7 @@
     mod.addAction('thang_cap_lo', hanhDongThangCapLo);
     mod.addAction('mua_luot', hanhDongMuaLuot);
     mod.addAction('tay_dong', hanhDongTayDong);
+    mod.addAction('doi_diem', hanhDongDoiDiem);
     mod.addTickHook(tickKhoiTao);
     dock = mod.ui.addDock({ id: 'lo', title: 'Vạn Tượng Dung Lô', mount: mountDock });
   }
@@ -4104,6 +4591,14 @@
     try { tuTien.subscribe(capNhat); } catch (e) { mod.log('Không theo dõi được trạng thái cho ô dock.'); }
     KT.nghe.push(capNhat);
     theoDoiThanhCongCu();
+    // Tải lại trang giữa kiếp: meta về bản lưu cũ, bản sao mới nằm trong dữ liệu kiếp. Gộp ngay một lần (cai_dat rỗng chỉ đồng bộ meta)
+    // để kiếp có hết trước tick kế tiếp thì sổ / điểm vẫn đúng.
+    setTimeout(function () {
+      try {
+        var st = TT.state(), d = st && st.run && st.run.modData && st.run.modData[MOD_ID];
+        if (d && d.metaSao && !st.run.ketThuc) TT.game.modAction(MOD_ID, 'cai_dat', {});
+      } catch (e) { /* bỏ qua */ }
+    }, 0);
     // Bản tải về đã khởi động tới ready: bỏ cờ "đang thử" để bộ nạp không coi là lỗi.
     if (dangChayBanTai()) {
       xoaLuu('dang_thu');

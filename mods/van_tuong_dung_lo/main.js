@@ -69,7 +69,7 @@
     return r > 0 ? { realm: r - 1, stage: Number(f.stage) || 0 } : { realm: 0, stage: 0 };
   }
   var PHI_NGU_LINH = [0, 100, 300, 800, 2000, 5000]; // theo huyết mạch hiện tại
-  var TI_LE_NGU_GIAM = 0.07;    // tỉ lệ thành: 100%, mỗi giai (cảnh giới) của con chính giảm 7%
+  var TI_LE_NGU_GIAM = 0.1;     // tỉ lệ thành: 90% ở Phàm huyết, mỗi bậc huyết mạch (phẩm chất) cao hơn giảm 10% (Thần huyết 50%)
   var TI_LE_NGU_MIN = 0.05;
   var NGU_LUC_NEN = [6, 8, 10, 13, 14, 16];           // bảng ngự lực theo huyết mạch của game
 
@@ -470,7 +470,7 @@
     return '';
   }
   function tenNguLinhNgan(f) { try { return tenNguLinh(TT.content, f); } catch (e) { return 'Con này'; } }
-  function tiLeNgu(f) { return Math.max(TI_LE_NGU_MIN, 1 - TI_LE_NGU_GIAM * Math.max(0, Number(f.realm) || 0)); }
+  function tiLeNgu(f) { return Math.max(TI_LE_NGU_MIN, 1 - TI_LE_NGU_GIAM * aptCua(f)); }
   function aptCua(f, apt) { return Math.max(1, Math.min(HUYET_MACH_MAX, Math.round(apt == null ? f.aptitude : apt) || 1)); }
   // Nhãn huyết mạch tô màu đúng bậc như game (class apt-N của game đặt biến --apt).
   function nhanHuyetMach(doc, f, apt) {
@@ -2426,7 +2426,7 @@
           tc.appendChild(dong(doc, laLuyen(chinh) ? 'Chất luyện' : 'Huyết mạch', hangTag(doc, nhanHuyetMach(doc, chinh), muiTen(doc), nhanHuyetMach(doc, chinh, apt + 1))));
           var baoDamNgu = coPityNgu(data, apt);
           tc.appendChild(dong(doc, 'Tỉ lệ thành', el(doc, 'span', 'vtdl-vang', baoDamNgu ? '100% (bảo đảm, lần trước bại ở bậc này)'
-            : phanTram(tiLeNguLo(chinh)) + ' (−' + Math.round(TI_LE_NGU_GIAM * 100) + '% mỗi giai' +
+            : phanTram(tiLeNguLo(chinh)) + ' (−' + Math.round(TI_LE_NGU_GIAM * 100) + '% mỗi bậc huyết mạch' +
               (capLoHienTai() > 1 ? ', lò +' + Math.round(thuongCapLo(capLoHienTai()) * 100) + '%' : '') + ')')));
           tc.appendChild(dong(doc, 'Tu vi sau lò', hangTag(doc, tagTuVi(doc, chinh.realm, chinh.stage), muiTen(doc), tagTuVi(doc, sauNgu.realm, sauNgu.stage))));
           tc.appendChild(dong(doc, 'Sau lò', el(doc, 'span', 'vtdl-thuong', (laLuyen(chinh) ? THUONG_LUYEN : THUONG_SONG)[MUC_SUY_YEU] + ' (suy yếu)')));
@@ -2667,7 +2667,7 @@
       MOD.ui.confirm({
         title: 'Dung hợp huyết mạch?',
         text: 'Hiến tế ' + cacPhu.map(function (f) { return tenNguLinh(content, f); }).join(', ') + ' để ' + tenNguLinh(content, chinh) + ' lên ' +
-          tenHuyetMach(chinh, apt + 1) + ' (tỉ lệ ' + (coPityNgu(docData(trangThai() && trangThai().run), apt) ? '100%, bảo đảm' : phanTram(tiLeNgu(chinh))) + '). Thành hay bại, con chính đều trọng thương và tụt về ' +
+          tenHuyetMach(chinh, apt + 1) + ' (tỉ lệ ' + (coPityNgu(docData(trangThai() && trangThai().run), apt) ? '100%, bảo đảm' : phanTram(tiLeNguLo(chinh))) + '). Thành hay bại, con chính đều trọng thương và tụt về ' +
           tenGiai(sau.realm, sau.stage) + '; con hiến tế mất. Phí ' + soDep(phi) + ' linh thạch, 1 lượt.',
         ok: 'Dung hợp'
       }).then(function (ok) {
@@ -3224,8 +3224,12 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '1.13.2';
+  var PHIEN_BAN = '1.13.3';
   var RELEASE_NOTES = [
+    { ban: '1.13.3', muc: [
+      'Dung hợp ngự linh: tỉ lệ thành tính theo huyết mạch (phẩm chất) của con chính thay vì giai tu vi. Phàm huyết 90%, Linh 80%, Dị 70%, Chân 60%, Thần huyết lên Thánh huyết 50%, cộng thêm thưởng của lò.',
+      'Hộp xác nhận dung hợp ngự linh hiện đúng tỉ lệ đã cộng thưởng lò.'
+    ] },
     { ban: '1.13.2', muc: [
       'Điện thoại: nút Dung Lô chuyển vào bảng "Thêm" của thanh công cụ. Trước đó nút làm thanh tràn 2 hàng, đè lên đáy hộp thoại của game. Máy tính vẫn hiện trên thanh như cũ.'
     ] },
@@ -3364,7 +3368,7 @@
         ]);
         muc('Ngự linh', [
           SO_NGU_LINH + ' con cùng loại, cùng huyết mạch, cùng giống (không cần cùng giai). Con chọn đầu là con chính.',
-          'Tỉ lệ 100%, mỗi giai của con chính giảm ' + Math.round(TI_LE_NGU_GIAM * 100) + '%. Thành: con chính lên 1 bậc huyết mạch. Bại: giữ huyết mạch, con chính không mất, và lần dung hợp kế tiếp ở cùng bậc huyết mạch chắc chắn thành (bảo đảm).',
+          'Tỉ lệ 90% ở Phàm huyết, mỗi bậc huyết mạch của con chính cao hơn giảm ' + Math.round(TI_LE_NGU_GIAM * 100) + '%. Thành: con chính lên 1 bậc huyết mạch. Bại: giữ huyết mạch, con chính không mất, và lần dung hợp kế tiếp ở cùng bậc huyết mạch chắc chắn thành (bảo đảm).',
           'Thành hay bại, con chính đều suy yếu (trọng thương) và tụt 1 giai; con hiến tế luôn mất. Con đang bị thương phải tu bổ trước.'
         ]);
         muc('Cắn nuốt', [

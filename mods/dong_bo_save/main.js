@@ -7,7 +7,7 @@
  */
 (function () {
   'use strict';
-var PHIEN_BAN = '1.0.0';
+var PHIEN_BAN = '1.1.0';
   var MOD_ID = 'dong_bo_save';
   var API = 'https://api.github.com/gists';
   var MO_TA_GIST = 'Vạn Kiếp Tu Tiên · đồng bộ save (mã hóa)';
@@ -19,6 +19,7 @@ var PHIEN_BAN = '1.0.0';
 
   var TT = null, MOD = null;
   var DANG = false;                          // đang đẩy / lấy (tránh chạy chồng)
+  var DANG_HOI = false;                      // đang mở hộp hỏi nạp (không mở hộp thứ 2)
   var KIEM_DAU_XONG = false;                 // đã kiểm bản trên mây lúc mở game (trước đó không tự đẩy)
   var XUNG = null;                           // bản trên mây mới hơn do máy khác đẩy, chưa xử lý
   var LOI = '';                              // lỗi gần nhất (hiện ở panel)
@@ -42,7 +43,6 @@ var PHIEN_BAN = '1.0.0';
   function log(m) { try { MOD.log(m); } catch (e) { /* bỏ qua */ } }
   function toast(m) { try { MOD.ui.toast(m); } catch (e) { /* bỏ qua */ } }
   function loiCua(e) { return (e && e.message) || String(e); }
-  function gio(t) { try { return new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }); } catch (e) { return String(t); } }
 
   /* ── trạng thái game ── */
   function tuyetMenh() { try { return !!TT.game.oneLifeActive; } catch (e) { return false; } }
@@ -65,6 +65,18 @@ var PHIEN_BAN = '1.0.0';
   function moTa(t) {
     if (!t) return '?';
     return 'Kiếp ' + (t.kiep || '?') + (t.ten ? ' · ' + t.ten : ' · chưa vào kiếp') + (t.canhGioi != null && t.ten ? ' · ' + (TEN_CG[t.canhGioi] || 'cảnh giới ' + t.canhGioi) : '') + (t.nam != null && t.ten ? ' · năm ' + t.nam : '');
+  }
+  function tenCg(t) { return t && t.ten && t.canhGioi != null ? (TEN_CG[t.canhGioi] || 'CG ' + t.canhGioi) : ''; }
+  // Bản gọn cho panel / toast: "K3 · Trúc Cơ · n120" (moTa đầy đủ chỉ dùng cho nhật ký).
+  function moTaGon(t) {
+    if (!t) return '?';
+    return 'K' + (t.kiep || '?') + (t.ten ? ' · ' + tenCg(t) + (t.nam != null ? ' · n' + t.nam : '') : ' · chưa vào kiếp');
+  }
+  function gioGon(t) {
+    var d = new Date(t); if (!t || isNaN(d.getTime())) return '?';
+    var p = function (x) { return (x < 10 ? '0' : '') + x; }, nay = new Date();
+    var hm = p(d.getHours()) + ':' + p(d.getMinutes());
+    return d.toDateString() === nay.toDateString() ? hm : p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + hm;
   }
 
   /* ── nén + mã hóa ── */
@@ -126,7 +138,9 @@ var PHIEN_BAN = '1.0.0';
   }
   async function docGist(id) {
     var g = await goiApi(API + '/' + id), f = g.files && g.files[TEN_TEP], nd = f && f.content;
-    if (f && f.truncated && f.raw_url) { var r = await fetch(f.raw_url, { credentials: 'omit', cache: 'no-store' }); if (!r.ok) throw new Error('Không tải được tệp save lớn (' + r.status + ').'); nd = await r.text(); }
+    if (f && f.truncated && f.raw_url) {
+      if (String(f.raw_url).indexOf('https://gist.githubusercontent.com/') !== 0) throw new Error('Địa chỉ tệp save lạ, bỏ qua.');
+      var r = await fetch(f.raw_url, { credentials: 'omit', cache: 'no-store' }); if (!r.ok) throw new Error('Không tải được tệp save lớn (' + r.status + ').'); nd = await r.text(); }
     var tep = null; try { tep = nd ? JSON.parse(nd) : null; } catch (e) { tep = null; }
     return { tep: tep, version: (g.history && g.history[0] && g.history[0].version) || '' };
   }
@@ -137,18 +151,19 @@ var PHIEN_BAN = '1.0.0';
     var c = cfg();
     if (!sanSang(c) || DANG) return '';
     if (lyDo !== 'tay' && (!c.tuDong || !KIEM_DAU_XONG || XUNG)) return '';
-    if (tuyetMenh()) { if (lyDo === 'tay') toast('Kiếp Tuyệt Mệnh: game không cho nạp lại, nên không đồng bộ.'); return ''; }
+    if (tuyetMenh()) { if (lyDo === 'tay') toast('Tuyệt Mệnh · không đồng bộ'); return ''; }
     var st = TT.state(); if (!st || !st.meta) return '';
     var bam = bamState(st), dong = docJ('dong') || {};
     if (!ep && lyDo !== 'tay' && bam === dong.bam) return 'khong_doi';
-    DANG = true;
+    DANG = true; veLai();   // hiện "Đang đồng bộ…" + khóa nút ngay khi bấm
     try {
       var id = await layGistId();
       if (id && !ep) {
         var tren = await docGist(id);
         if (tren.tep && tren.version !== dong.version) {   // trên mây có bản mình chưa thấy (máy khác vừa đẩy)
           XUNG = { version: tren.version, tep: tren.tep };
-          if (lyDo === 'tay') toast('Trên mây có bản mới hơn từ "' + (tren.tep.may || '?') + '". Chọn nạp hoặc ghi đè trong panel Đồng Bộ.');
+          try { XUNG.noi = await giaiMa(tren.tep, c.matKhau); } catch (e) { /* chỉ để hiện tóm tắt bản mây; lỗi thì bỏ qua */ }
+          if (lyDo === 'tay') toast('Mây mới hơn · xem panel');
           else log('Không tự đẩy: trên mây có bản mới hơn từ "' + (tren.tep.may || '?') + '".');
           return 'xung_dot';
         }
@@ -171,7 +186,7 @@ var PHIEN_BAN = '1.0.0';
       ghiJ('dong', { luc: luc, version: (g && g.history && g.history[0] && g.history[0].version) || '', bam: bam, may: c.may, tom: tom, kieu: 'day' });
       XUNG = null; LOI = '';
       log('Đã đẩy save lên (' + moTa(tom) + ', ' + Math.round(tep.length / 1024) + ' KB).');
-      if (lyDo === 'tay') toast('Đã đẩy save lên mây.');
+      if (lyDo === 'tay') toast('▲ Đã đẩy lên mây');
       return 'da_day';
     } catch (e) {
       LOI = 'Đẩy lên lỗi: ' + loiCua(e); log(LOI);
@@ -184,16 +199,16 @@ var PHIEN_BAN = '1.0.0';
   // tuDong: lúc mở game (chỉ hỏi khi trên mây có bản mới hơn bản đã đồng bộ).
   async function kiemTren(tuDong) {
     var c = cfg();
-    if (!sanSang(c) || DANG) return '';
-    DANG = true;
+    if (!sanSang(c) || DANG || DANG_HOI) return '';
+    DANG = true; veLai();   // hiện "Đang đồng bộ…" + khóa nút ngay khi bấm
     var tren, noi;
     try {
       var id = await layGistId();
-      if (!id) { if (!tuDong) toast('Chưa có bản nào trên mây. Bấm "Đẩy lên ngay" ở máy có save mới nhất.'); return 'chua_co'; }
+      if (!id) { if (!tuDong) toast('Mây trống · hãy đẩy lên'); return 'chua_co'; }
       tren = await docGist(id);
       if (!tren.tep) return 'trong';
       var dong = docJ('dong') || {};
-      if (tren.version && tren.version === dong.version) { if (!tuDong) toast('Máy này đã có bản mới nhất.'); return 'trung'; }
+      if (tren.version && tren.version === dong.version) { if (!tuDong) toast('Đã là bản mới nhất'); return 'trung'; }
       noi = await giaiMa(tren.tep, c.matKhau);
     } catch (e) {
       LOI = 'Kiểm bản trên mây lỗi: ' + loiCua(e); log(LOI); if (!tuDong) toast(LOI);
@@ -202,27 +217,24 @@ var PHIEN_BAN = '1.0.0';
     return hoiNap(noi, tren.version);
   }
   async function hoiNap(noi, version) {
-    if (tuyetMenh()) { toast('Đang trong kiếp Tuyệt Mệnh: game không cho nạp bản lưu khác.'); return 'tuyet_menh'; }
+    if (tuyetMenh()) { toast('Tuyệt Mệnh · không nạp được'); return 'tuyet_menh'; }
     var st = TT.state(), dong = docJ('dong') || {};
     var chuaDay = !!dong.bam && bamState(st) !== dong.bam;
     XUNG = { version: version, noi: noi };
     veLai();
-    var ok = await MOD.ui.confirm({
-      title: 'Có bản save mới hơn trên mây',
-      text: 'Trên mây: ' + moTa(noi.tom) + ' · đẩy từ "' + (noi.may || '?') + '" lúc ' + gio(noi.luc) + '.\n' +
-        'Máy này: ' + moTa(tomTat(st)) + '.\n' +
-        (chuaDay || !dong.version ? 'Máy này có tiến trình chưa đẩy lên: nạp bản trên mây sẽ thay thế (vẫn hoàn tác được trong panel Đồng Bộ).\n' : '') +
-        'Không nạp: giữ bản máy này; lần đẩy sau sẽ ghi đè bản trên mây.',
-      ok: 'Nạp bản trên mây'
-    });
-    if (!ok) {
-      var d2 = docJ('dong') || {}; d2.version = version; ghiJ('dong', d2);   // coi như đã xem bản này: lần đẩy sau được ghi đè
+    var chon;
+    DANG_HOI = true;
+    try { chon = await hoiNapThe(noi, tomTat(st), chuaDay || !dong.version); } finally { DANG_HOI = false; }
+    if (chon === 'giu') {
+      var d2 = docJ('dong') || {}; d2.version = version; ghiJ('dong', d2);   // chủ động giữ bản máy: lần đẩy sau được ghi đè
       XUNG = null; veLai();
       return 'giu';
     }
+    if (chon !== 'nap') { veLai(); return 'dong'; }   // đóng hộp / lỗi: giữ trạng thái xung đột, không ghi đè mây
     return nap(noi, version);
   }
   function nap(noi, version) {
+    if (tuyetMenh()) { toast('Tuyệt Mệnh · không nạp được'); return 'tuyet_menh'; }
     try {
       try { var cu = TT.game.exportSave(); if (cu) ghiJ('truoc_nap', { luc: Date.now(), tom: tomTat(TT.state()), save: cu }); } catch (e) { log('Không sao lưu được save cũ: ' + loiCua(e)); }
       var loi = TT.game.importSave(noi.save);
@@ -230,7 +242,7 @@ var PHIEN_BAN = '1.0.0';
       ghiJ('dong', { luc: noi.luc, version: version, bam: bamState(TT.state()), may: noi.may, tom: noi.tom, kieu: 'lay' });
       XUNG = null; LOI = '';
       log('Đã nạp save từ "' + noi.may + '" (' + moTa(noi.tom) + ').');
-      toast('Đã nạp bản save mới nhất (' + moTa(noi.tom) + ').');
+      toast('Đã nạp · K' + ((noi.tom && noi.tom.kiep) || '?') + (tenCg(noi.tom) ? ' ' + tenCg(noi.tom) : ''));
       return 'da_nap';
     } catch (e) {
       LOI = 'Nạp lỗi: ' + loiCua(e); log(LOI); toast(LOI);
@@ -239,88 +251,186 @@ var PHIEN_BAN = '1.0.0';
   }
   async function hoanTac() {
     var b = docJ('truoc_nap');
-    if (!b || !b.save) { toast('Không có bản để hoàn tác.'); return; }
-    var ok = await MOD.ui.confirm({ title: 'Hoàn tác lần nạp?', text: 'Nạp lại save của máy này trước lần nạp từ mây (' + moTa(b.tom) + ', lúc ' + gio(b.luc) + ').', ok: 'Hoàn tác' });
+    if (!b || !b.save) { toast('Không có bản để hoàn tác'); return; }
+    var ok = await MOD.ui.confirm({ title: 'Hoàn tác lần nạp?', text: '↶ ' + moTaGon(b.tom) + ' · ' + gioGon(b.luc) + '\n⚠ Bản đang chơi sẽ bị thay', ok: 'Hoàn tác' });
     if (!ok) return;
     var loi = TT.game.importSave(b.save);
     if (loi) { toast('Hoàn tác lỗi: ' + loi); return; }
     ghi('truoc_nap', null);
     var d = docJ('dong') || {}; d.bam = ''; ghiJ('dong', d);   // tiến trình khác bản đã đồng bộ: lần đẩy sau sẽ hỏi nếu mây mới hơn
-    toast('Đã hoàn tác về save trước lần nạp.');
+    toast('↶ Đã hoàn tác');
     veLai();
+  }
+
+  /* ── Giao diện chung (CSS chỉ bố cục + biến màu của game) ── */
+  var CSS = '.dbs{display:flex;flex-direction:column;gap:8px;font-size:calc(13px * var(--co-chu, 1))}' +
+    '.dbs-tt{display:flex;flex-direction:column;gap:2px;min-width:0}.dbs-tt>b{display:flex;gap:6px;align-items:center;flex-wrap:wrap}' +
+    '.dbs-ok{color:var(--ngoc-luc)}.dbs-dang{color:var(--muc-nhat)}.dbs-xung{color:var(--cam-do)}.dbs-loi{color:var(--chu-do)}' +
+    '.dbs-tang{color:var(--ngoc-luc)}.dbs-giam{color:var(--chu-do)}' +
+    '.dbs-xoay{display:inline-block;animation:dbs-xoay 1s linear infinite}@keyframes dbs-xoay{to{transform:rotate(360deg)}}' +
+    '@media (prefers-reduced-motion: reduce){.dbs-xoay{animation:none}}' +
+    '.dbs-hang{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.dbs-hang>*{min-width:0}' +
+    '.dbs-dong{display:flex;flex-direction:column;gap:2px;margin-top:4px;min-width:0}' +
+    '.dbs-nhan{display:flex;align-items:center;gap:2px;min-height:28px}.dbs-nhan a{margin-left:auto;color:var(--chu-do)}' +
+    '.dbs-nhap{width:100%;box-sizing:border-box;text-align:left!important;padding:2px 6px!important}' +
+    '.dbs .dbs-i{background:none!important;border:none!important;box-shadow:none!important;padding:0!important;min-width:36px;min-height:36px;margin:-6px 0;color:var(--muc-nhat);cursor:pointer;font-size:inherit;line-height:1}' +
+    '.dbs .dbs-i[aria-expanded="true"]{color:var(--muc)}' +
+    '.dbs-goi{padding:2px 6px;border-left:2px solid var(--vien-trong)}' +
+    '.dbs-cai>summary{list-style:none;cursor:pointer;color:var(--muc-nhat);min-height:36px;display:flex;align-items:center}' +
+    '.dbs-cai>summary::-webkit-details-marker{display:none}.dbs-cai>summary::before{content:"▸";margin-right:6px}.dbs-cai[open]>summary::before{content:"▾"}' +
+    '.dbs-ss{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:4px 10px;align-items:baseline}' +
+    '.dbs-ss>*{min-width:0;overflow-wrap:anywhere}.dbs-ss-dau{font-weight:bold}' +
+    '.hud-khung.ui-modal.mod-kit-modal:not(.ui-modal-lg):has(.dbs-ss){height:auto}';   // hộp hỏi nạp cao theo nội dung
+  function taoEl(d, tag, cls, txt) { var e = d.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+
+  // Hộp hỏi nạp: thẻ so sánh Mây | Máy này. Trả Promise<'nap' | 'giu' | 'dong'> ('dong' = đóng hộp / lỗi, chưa chọn).
+  function hoiNapThe(noi, may, chuaDay) {
+    var kit = MOD.ui.kit;
+    if (kit && typeof kit.modal === 'function') {
+      try {
+        var m = kit.modal({
+          title: '☁ Mây có bản mới hơn', size: 'sm',
+          buttons: [{ text: 'Giữ bản máy', kind: 'nho' }, { text: 'Nạp mây', kind: 'chinh' }],
+          mount: function (h) { veSoSanh(h, noi, may, chuaDay); }
+        });
+        return Promise.resolve(m && m.closed).then(function (i) { return i === 1 ? 'nap' : (i === 0 ? 'giu' : 'dong'); }, function () { return 'dong'; });
+      } catch (e) { log('Không mở được hộp so sánh: ' + loiCua(e)); }
+    }
+    return MOD.ui.confirm({
+      title: '☁ Mây có bản mới hơn',
+      text: '☁ Mây: ' + moTaGon(noi.tom) + ' · từ ' + (noi.may || '?') + ' ' + gioGon(noi.luc) + '\n' +
+        '💻 Máy này: ' + moTaGon(may) + (chuaDay ? ' · chưa đẩy' : '') + '\n' +
+        '⚠ Ghi đè save máy này (hoàn tác được)\nGiữ bản máy → lần đẩy sau ghi đè mây',
+      ok: 'Nạp mây'
+    }).then(function (ok) { return ok ? 'nap' : 'giu'; }, function () { return 'dong'; });
+  }
+  function veSoSanh(h, noi, may, chuaDay) {
+    var d = h.ownerDocument, tren = noi.tom || {};
+    h.style.flex = '1 1 auto'; h.style.minHeight = '0'; h.style.overflowY = 'auto';
+    h.appendChild(taoEl(d, 'style', null, CSS));
+    var w = taoEl(d, 'div', 'dbs'), g = taoEl(d, 'div', 'dbs-ss');
+    function o(txt, cls) { g.appendChild(taoEl(d, 'span', cls || null, txt)); }
+    function so(a, b) { return a == null || b == null || a === b ? null : a > b ? 'dbs-tang' : 'dbs-giam'; }
+    function hang(nhan, a, b, clsA, clsB) { o(nhan, 'hud-phu'); o(a, clsA); o(b, clsB); }
+    var cungKiep = (tren.kiep || 0) === (may.kiep || 0);
+    o(''); o('☁ Mây', 'dbs-ss-dau'); o('💻 Máy này', 'dbs-ss-dau');
+    hang('Kiếp', String(tren.kiep || '?'), String(may.kiep || '?'), so(tren.kiep, may.kiep));
+    hang('Cảnh giới', tenCg(tren) || '—', tenCg(may) || '—', cungKiep ? so(tren.ten ? tren.canhGioi : null, may.ten ? may.canhGioi : null) : null);
+    hang('Năm', tren.ten && tren.nam != null ? String(tren.nam) : '—', may.ten && may.nam != null ? String(may.nam) : '—',
+      cungKiep ? so(tren.ten ? tren.nam : null, may.ten ? may.nam : null) : null);
+    hang('Từ', (noi.may || '?') + ' · ' + gioGon(noi.luc), (cfg().may || '—') + (chuaDay ? ' · chưa đẩy' : ''), null, chuaDay ? 'dbs-xung' : null);
+    w.appendChild(g);
+    w.appendChild(taoEl(d, 'div', 'dbs-loi', '⚠ Ghi đè save máy này (hoàn tác được)'));
+    w.appendChild(taoEl(d, 'div', 'hud-phu', 'Giữ bản máy → lần đẩy sau ghi đè mây'));
+    h.appendChild(w);
   }
 
   /* ── Panel ── */
   function veLai() { try { if (veLaiPanel) veLaiPanel(); } catch (e) { /* bỏ qua */ } }
   function mountPanel(host) {
-    var doc0 = host.ownerDocument, kit = MOD.ui.kit, hien = [];
-    function el(tag, cls, txt) { var e = doc0.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
-    function o(input, nhan) { var r = el('label', 'dbs-dong'); r.appendChild(el('span', 'hud-phu', nhan)); r.appendChild(input); return r; }
-    function nhap(type, val, ph) { var i = el('input', 'mod-kit-nhap dbs-nhap'); i.type = type; i.value = val || ''; i.placeholder = ph || ''; i.autocomplete = 'off'; i.spellcheck = false; return i; }
-    function nut(text, kind, fn, dis) { var b = kit.button({ text: text, kind: kind || 'nho', disabled: !!dis, onClick: fn }); hien.push(b); return b; }
-    function ve() {
-      hien.forEach(function (b) { try { if (b && b.destroy) b.destroy(); } catch (e) { /* bỏ qua */ } }); hien = [];
-      host.replaceChildren(css);
-      var c = cfg(), dong = docJ('dong'), w = el('div', 'mod-kit dbs');
-      host.appendChild(w);
-      var st = el('div', 'dbs-tt');
-      st.appendChild(el('b', null, !sanSang(c) ? 'Chưa thiết lập' : DANG ? 'Đang đồng bộ…' : XUNG ? 'Trên mây có bản mới hơn' : 'Đã kết nối'));
-      if (dong) st.appendChild(el('div', 'hud-phu', (dong.kieu === 'lay' ? 'Lấy về' : 'Đẩy lên') + ' lần cuối: ' + gio(dong.luc) + ' · ' + moTa(dong.tom)));
-      if (XUNG) st.appendChild(el('div', 'dbs-canh', 'Bản trên mây từ "' + ((XUNG.noi && XUNG.noi.may) || (XUNG.tep && XUNG.tep.may) || '?') + '" mới hơn bản máy này đã đồng bộ.'));
-      if (LOI) st.appendChild(el('div', 'dbs-loi', LOI));
-      w.appendChild(st);
-
-      var hang = el('div', 'dbs-hang');
-      hang.appendChild(nut('Lấy bản mới nhất', 'chinh', function () { kiemTren(false); }, !sanSang(c) || DANG));
-      hang.appendChild(nut('Đẩy lên ngay', 'nho', function () { day('tay', false); }, !sanSang(c) || DANG));
-      w.appendChild(hang);
-      if (XUNG) {
-        var h2 = el('div', 'dbs-hang');
-        h2.appendChild(nut('Ghi đè bằng bản máy này', 'nho', function () {
-          MOD.ui.confirm({ title: 'Ghi đè bản trên mây?', text: 'Bản trên mây (mới hơn) sẽ bị thay bằng save của máy này.', ok: 'Ghi đè' }).then(function (ok) { if (ok) day('tay', true); });
-        }, DANG));
-        w.appendChild(h2);
-      }
-      if (docJ('truoc_nap')) { var h3 = el('div', 'dbs-hang'); h3.appendChild(nut('Hoàn tác lần nạp', 'nho', hoanTac, DANG)); w.appendChild(h3); }
-
-      var tc = kit.checkbox({ label: 'Tự đồng bộ (đẩy mỗi 5 phút khi có thay đổi, hỏi khi mở game)', checked: !!c.tuDong, onChange: function (v) { var c2 = cfg(); c2.tuDong = !!v; luuCfg(c2); } });
-      hien.push(tc); w.appendChild(tc);
-
-      var chi = el('details', 'dbs-cai'); if (!sanSang(c)) chi.open = true;
-      chi.appendChild(el('summary', null, 'Thiết lập'));
-      var iToken = nhap('password', c.token, 'ghp_… hoặc github_pat_…'), iMk = nhap('password', c.matKhau, 'ít nhất 6 ký tự'), iMay = nhap('text', c.may, 'vd PC nhà, Mac');
-      chi.appendChild(o(iToken, 'Token GitHub (quyền gist)'));
-      chi.appendChild(o(iMk, 'Mật khẩu đồng bộ (giống nhau trên mọi máy)'));
-      chi.appendChild(o(iMay, 'Tên máy này'));
-      var hd = el('div', 'hud-phu dbs-hd');
-      hd.appendChild(doc0.createTextNode('Tạo token: GitHub → Settings → Developer settings → Tokens (classic) → chỉ tick "gist". Mở nhanh: '));
-      var a = el('a', null, 'github.com/settings/tokens/new'); a.href = TAO_TOKEN; a.target = '_blank'; a.rel = 'noopener noreferrer'; hd.appendChild(a);
-      hd.appendChild(doc0.createTextNode('. Token và mật khẩu chỉ lưu trong trình duyệt máy này. Quên mật khẩu đồng bộ thì không mở được bản trên mây.'));
-      chi.appendChild(hd);
-      var h4 = el('div', 'dbs-hang');
-      h4.appendChild(nut('Lưu & kết nối', 'chinh', function () {
-        var c2 = cfg(), tokenMoi = iToken.value.trim();
+    var doc0 = host.ownerDocument, kit = MOD.ui.kit, hien = [], moCai = false;
+    var fTok = null, fMk = null, fMay = null;   // ô nhập của lần vẽ trước (giữ chữ đang gõ khi panel vẽ lại)
+    function el(tag, cls, txt) { return taoEl(doc0, tag, cls, txt); }
+    function nhap(type, val, ph, nhan) { var i = el('input', 'mod-kit-nhap dbs-nhap'); i.type = type; i.value = val || ''; i.placeholder = ph || ''; i.autocomplete = 'off'; i.spellcheck = false; i.setAttribute('aria-label', nhan); return i; }
+    function nut(text, kind, fn, dis) { var b = kit.button({ text: text, kind: kind || 'nho', disabled: !!dis, tip: dis && DANG ? 'Đang đồng bộ…' : undefined, onClick: fn }); hien.push(b); return b; }
+    // ⓘ: bấm để mở / đóng dòng giải thích ngay dưới hàng chứa nó (dùng được trên cảm ứng).
+    function nutI(text) {
+      var b = el('button', 'dbs-i', 'ⓘ'), g = null;
+      b.type = 'button'; b.setAttribute('aria-label', 'Giải thích'); b.setAttribute('aria-expanded', 'false');
+      b.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        if (g) { g.remove(); g = null; b.setAttribute('aria-expanded', 'false'); return; }
+        var hang = b.parentNode; if (!hang || !hang.parentNode) return;
+        g = el('div', 'hud-phu dbs-goi', text);
+        hang.parentNode.insertBefore(g, hang.nextSibling);
+        b.setAttribute('aria-expanded', 'true');
+      });
+      return b;
+    }
+    function o(input, nhan, goi, phu) {
+      var r = el('div', 'dbs-dong'), n = el('div', 'dbs-nhan');
+      n.appendChild(el('span', 'hud-phu', nhan));
+      if (goi) n.appendChild(nutI(goi));
+      if (phu) n.appendChild(phu);
+      r.appendChild(n); r.appendChild(input);
+      return r;
+    }
+    function veForm(c, daKetNoi, giu) {
+      var f = el('div', 'dbs-form'), g = giu || {};
+      var iT = fTok = nhap('password', g.token != null ? g.token : c.token, 'ghp_… / github_pat_…', 'Token');
+      var iM = fMk = nhap('password', g.mk != null ? g.mk : c.matKhau, '≥ 6 ký tự', 'Mật khẩu');
+      var iMay = fMay = nhap('text', g.may != null ? g.may : c.may, 'vd PC nhà', 'Tên máy');
+      var a = el('a', null, 'Tạo token ↗'); a.href = TAO_TOKEN; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      f.appendChild(o(iT, 'Token', 'GitHub › Developer settings › Tokens (classic) · chỉ tick gist · lưu trên máy này', a));
+      f.appendChild(o(iM, 'Mật khẩu', 'Mọi máy dùng chung 1 mật khẩu · ≥ 6 ký tự'));
+      f.appendChild(o(iMay, 'Tên máy'));
+      f.appendChild(el('div', 'dbs-loi', '⚠ Quên mật khẩu = mất bản mây'));
+      var h = el('div', 'dbs-hang');
+      h.appendChild(nut(daKetNoi ? 'Lưu' : 'Kết nối', daKetNoi ? 'nho' : 'chinh', function () {
+        var c2 = cfg(), tokenMoi = iT.value.trim();
         if (tokenMoi !== c2.token) c2.gistId = '';
-        c2.token = tokenMoi; c2.matKhau = iMk.value; c2.may = iMay.value.trim() || tenMayMacDinh();
-        if (!sanSang(c2)) { toast('Cần token và mật khẩu đồng bộ (ít nhất 6 ký tự).'); return; }
+        c2.token = tokenMoi; c2.matKhau = iM.value; c2.may = iMay.value.trim() || tenMayMacDinh();
+        if (!sanSang(c2)) { toast('Thiếu token / mật khẩu ≥6'); return; }
         luuCfg(c2); LOI = '';
         kiemTren(false).then(function (kq) { if (kq === 'chua_co') day('tay', false); });
       }, DANG));
-      if (c.token) h4.appendChild(nut('Quên thiết lập', 'nho', function () {
-        MOD.ui.confirm({ title: 'Xóa thiết lập đồng bộ trên máy này?', text: 'Xóa token, mật khẩu và trạng thái đồng bộ khỏi trình duyệt này. Bản trên GitHub vẫn giữ nguyên.', ok: 'Xóa' })
-          .then(function (ok) { if (ok) { ghi('cfg', null); ghi('dong', null); XUNG = null; LOI = ''; ve(); } });
+      if (c.token) h.appendChild(nut('Quên thiết lập', 'nho', function () {
+        MOD.ui.confirm({ title: 'Xóa thiết lập máy này?', text: 'Xóa token + mật khẩu khỏi máy này\n☁ Bản trên mây vẫn giữ', ok: 'Xóa' })
+          .then(function (ok) { if (ok) { ghi('cfg', null); ghi('dong', null); XUNG = null; LOI = ''; fTok = fMk = fMay = null; ve(); } });
       }, DANG));
-      chi.appendChild(h4);
+      f.appendChild(h);
+      return f;
+    }
+    function ve() {
+      var giu = fTok ? { token: fTok.value, mk: fMk.value, may: fMay.value } : null;
+      hien.forEach(function (b) { try { if (b && b.destroy) b.destroy(); } catch (e) { /* bỏ qua */ } }); hien = [];
+      fTok = fMk = fMay = null;
+      host.replaceChildren(css);
+      var c = cfg(), san = sanSang(c), dong = docJ('dong'), w = el('div', 'mod-kit dbs');
+      host.appendChild(w);
+
+      // Trạng thái: 1 dòng màu + icon, rồi tóm tắt lần đồng bộ cuối (hoặc 2 bản khi xung đột).
+      var tt = el('div', 'dbs-tt'), tuMay = (XUNG && ((XUNG.noi && XUNG.noi.may) || (XUNG.tep && XUNG.tep.may))) || '?';
+      var tth = !san ? ['dbs-loi', '●', 'Chưa kết nối'] : DANG ? ['dbs-dang', '⟳', 'Đang đồng bộ…'] : XUNG ? ['dbs-xung', '⚠', 'Mây mới hơn · từ ' + tuMay]
+        : LOI ? ['dbs-loi', '⚠', 'Lỗi đồng bộ'] : ['dbs-ok', '●', 'Đã kết nối · ' + c.may];
+      var b = el('b', tth[0]), ic = el('span', tth[1] === '⟳' ? 'dbs-xoay' : null, tth[1]);
+      ic.setAttribute('aria-hidden', 'true'); b.appendChild(ic); b.appendChild(el('span', null, tth[2]));
+      tt.appendChild(b);
+      if (LOI) tt.appendChild(el('div', 'dbs-loi', LOI));
+      if (san && XUNG) {
+        tt.appendChild(el('div', null, '☁ ' + (XUNG.noi && XUNG.noi.tom ? moTaGon(XUNG.noi.tom) : gioGon(XUNG.tep && XUNG.tep.luc))));
+        tt.appendChild(el('div', null, '💻 ' + moTaGon(tomTat(TT.state()))));
+      } else if (san && dong) {
+        tt.appendChild(el('div', 'hud-phu', (dong.kieu === 'lay' ? '▼ ' : '▲ ') + gioGon(dong.luc) + ' · ' + moTaGon(dong.tom)));
+      }
+      w.appendChild(tt);
+
+      if (!san) { w.appendChild(veForm(c, false, giu)); return; }   // chưa thiết lập: chỉ hiện form
+
+      var hang = el('div', 'dbs-hang');
+      hang.appendChild(nut('▼ Lấy về', 'chinh', function () { kiemTren(false); }, DANG));
+      if (XUNG) {
+        hang.appendChild(nut('Ghi đè mây', 'nho', function () {
+          MOD.ui.confirm({ title: 'Ghi đè mây?', text: '⚠ Bản mây (mới hơn) sẽ mất', ok: 'Ghi đè' }).then(function (ok) { if (ok) day('tay', true); });
+        }, DANG));
+      } else {
+        hang.appendChild(nut('▲ Đẩy lên', 'nho', function () { day('tay', false); }, DANG));
+      }
+      if (docJ('truoc_nap')) hang.appendChild(nut('↶ Hoàn tác', 'nho', hoanTac, DANG));
+      w.appendChild(hang);
+
+      var hTd = el('div', 'dbs-hang');
+      var tc = kit.checkbox({ label: 'Tự đồng bộ', checked: !!c.tuDong, onChange: function (v) { var c2 = cfg(); c2.tuDong = !!v; luuCfg(c2); } });
+      hien.push(tc); hTd.appendChild(tc); hTd.appendChild(nutI('5 phút/lần · hỏi khi mở game'));
+      w.appendChild(hTd);
+
+      var chi = el('details', 'dbs-cai'); chi.open = moCai;
+      chi.addEventListener('toggle', function () { moCai = chi.open; });
+      chi.appendChild(el('summary', null, '⚙ Thiết lập'));
+      chi.appendChild(veForm(c, true, giu));
       w.appendChild(chi);
     }
-    var css = doc0.createElement('style');   // nằm trong host, vẽ lại thì gắn lại đầu tiên
-    {
-      css.textContent ='.dbs{display:flex;flex-direction:column;gap:8px;font-size:calc(13px * var(--co-chu, 1))}' +
-        '.dbs-tt b{color:var(--chu-do)}.dbs-canh{color:var(--cam-do)}.dbs-loi{color:var(--chu-do)}' +
-        '.dbs-hang{display:flex;flex-wrap:wrap;gap:6px}.dbs-dong{display:flex;flex-direction:column;gap:2px;margin-top:6px}' +
-        '.dbs-nhap{width:100%;text-align:left!important;padding:2px 6px!important}.dbs-cai summary{cursor:pointer;color:var(--muc-nhat)}.dbs-hd{margin-top:6px}' +
-        '.dbs-hd a{color:var(--chu-do)}';
-    }
+    var css = taoEl(doc0, 'style', null, CSS);   // nằm trong host, vẽ lại thì gắn lại đầu tiên
     veLaiPanel = ve;
     ve();
     return function () { veLaiPanel = null; hien.forEach(function (b) { try { if (b && b.destroy) b.destroy(); } catch (e) { /* bỏ qua */ } }); };

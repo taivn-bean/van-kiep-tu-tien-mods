@@ -264,10 +264,19 @@ var PHIEN_BAN = '1.0.0';
     '@media (max-width:700px){.bk-the{padding-left:0}.bk-sel{flex-basis:100%}}'
   ].join('');
 
-  function moBachKhoa() {
+  // Mở hộp SAU khi cú bấm xử lý xong (setTimeout): mở ngay trong lúc bấm thì chính cú bấm đó có thể rơi vào nền hộp mới
+  // và đóng hộp liền (bấm lúc được lúc không, bấm đúp mới mở). Hộp lớn không đóng khi bấm nền; chặn mở chồng 2 hộp.
+  var DANG_MO = null;
+  function moBachKhoa(e) {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    if (DANG_MO) return;
+    DANG_MO = 'cho';
+    setTimeout(moHop, 0);
+  }
+  function moHop() {
     try {
-      MOD.ui.kit.modal({
-        title: '📖 Bách Khoa Vật Phẩm', size: 'lg', closeOnBackdrop: true,
+      var m = MOD.ui.kit.modal({
+        title: '📖 Bách Khoa Vật Phẩm', size: 'lg',
         mount: function (h) {
           h.style.flex = '1 1 auto'; h.style.minHeight = '0'; h.style.overflowY = 'auto';
           var doc = h.ownerDocument, st = doc.createElement('style');
@@ -279,21 +288,32 @@ var PHIEN_BAN = '1.0.0';
           return function () { try { render(null, goc); } catch (e) { /* bỏ qua */ } };
         }
       });
-    } catch (e) { MOD.log('Không mở được Bách Khoa: ' + loiCua(e)); }
+      DANG_MO = m || null;
+      var xong = function () { DANG_MO = null; };
+      if (m && m.closed && typeof m.closed.then === 'function') m.closed.then(xong, xong); else DANG_MO = null;
+    } catch (e) { DANG_MO = null; MOD.log('Không mở được Bách Khoa: ' + loiCua(e)); }
   }
 
+  // Nút mở: dùng nút của game (kit.button) và mở ngay khi NHẤN XUỐNG (pointerdown). Trước đây khi nhấn, khung panel xô lệch
+  // nên nhả chuột rơi ra ngoài nút và cú bấm bị mất. Bàn phím (Enter / Space) vẫn đi qua onClick; DANG_MO chặn mở 2 lần.
   function mountPanel(host) {
-    var doc = host.ownerDocument;
+    var doc = host.ownerDocument, nut = null;
     host.textContent = '';
     var p = doc.createElement('p');
     p.className = 'hud-phu';
+    p.style.margin = '0 0 6px';
     p.textContent = soDep(danhSach().length) + ' món · tìm, lọc, ghim món muốn săn';
-    var nut = doc.createElement('button');
-    nut.className = 'nut-chinh';
-    nut.textContent = '📖 Mở Bách Khoa';
-    nut.addEventListener('click', moBachKhoa);
     host.appendChild(p);
+    try { nut = MOD.ui.kit.button({ text: '📖 Mở Bách Khoa', kind: 'chinh', onClick: function () { moBachKhoa(); } }); } catch (e) { nut = null; }
+    if (!nut) {
+      nut = doc.createElement('button');
+      nut.type = 'button';
+      nut.textContent = '📖 Mở Bách Khoa';
+      nut.addEventListener('click', moBachKhoa);
+    }
+    nut.addEventListener('pointerdown', function (e) { if (e.button === 0 || e.pointerType !== 'mouse') moBachKhoa(e); });
     host.appendChild(nut);
+    return function () { try { if (nut && typeof nut.destroy === 'function') nut.destroy(); } catch (e) { /* bỏ qua */ } };
   }
 
   function boot(tuTien, mod) {

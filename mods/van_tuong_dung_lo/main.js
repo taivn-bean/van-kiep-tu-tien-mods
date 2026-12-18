@@ -25,7 +25,7 @@
   'use strict';
 
   var MOD_ID = 'van_tuong_dung_lo';
-  var SO_NGUYEN_LIEU = 3;
+  var SO_NGUYEN_LIEU = 2;
   var SO_NGU_LINH = 2;
   var LUOT_TOI_DA = 50;
   var LUOT_MOI_NAM = 2;
@@ -47,12 +47,12 @@
 
   // Bảng cân bằng theo phẩm NGUYÊN LIỆU: Phàm 100%, mỗi phẩm giảm 10%.
   var BAC = {
-    1: { tiLe: 1.00, phi: 10 },
-    2: { tiLe: 0.90, phi: 40 },
-    3: { tiLe: 0.80, phi: 150 },
-    4: { tiLe: 0.70, phi: 500 },
-    5: { tiLe: 0.60, phi: 1500 },
-    6: { tiLe: 0.50, phi: 4000 }
+    1: { tiLe: 1.00, phi: 5 },
+    2: { tiLe: 0.90, phi: 10 },
+    3: { tiLe: 0.80, phi: 20 },
+    4: { tiLe: 0.70, phi: 40 },
+    5: { tiLe: 0.60, phi: 80 },
+    6: { tiLe: 0.50, phi: 100 }
   };
   var PHAM_NGUYEN_LIEU_MAX = 6;
 
@@ -78,7 +78,7 @@
   }
   function tuViMatKhiBai(f) { return laLuyen(f) ? 0 : Math.round(TI_LE_MAT_TU_VI * tuViMotKy(f) * 10) / 10; }
   var TI_LE_GIU_HIEN_TE = 0.5;  // bại: 50% giữ lại con hiến tế
-  var PHI_NGU_LINH = [0, 100, 300, 800, 2000, 5000]; // theo huyết mạch hiện tại
+  var PHI_NGU_LINH = [0, 10, 20, 40, 60, 80]; // theo huyết mạch hiện tại
   // Tỉ lệ thành theo huyết mạch con chính: Phàm→Linh 100%, Linh→Dị 100%, Dị→Chân 95%, Chân→Thần 80%, Thần→Thánh 50%.
   var TI_LE_NGU = [0, 1, 1, 0.95, 0.8, 0.5, 0.5];
   var GIAI_TI_LE_NGU = 'Phàm→Linh 100%, Linh→Dị 100%, Dị→Chân 95%, Chân→Thần 80%, Thần→Thánh 50%';
@@ -4163,7 +4163,7 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '1.17.0';
+  var PHIEN_BAN = '1.17.1';
   var RELEASE_NOTES = [
     { ban: '1.17.0', muc: [
       'Dung hợp ngự linh dễ hơn, theo luật nuôi thú mới của game (bản 0.3.3): tỉ lệ Phàm→Linh 100%, Linh→Dị 100%, Dị→Chân 95%, Chân→Thần 80%, Thần→Thánh 50% (cộng thưởng lò).',

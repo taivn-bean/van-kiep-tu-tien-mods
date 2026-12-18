@@ -5,18 +5,18 @@
  * Ba thẻ:
  *  - Vật phẩm : 3 vật CÙNG LOẠI, CÙNG PHẨM (mọi loại trừ Lệnh bài) + linh thạch → 1 vật ngẫu nhiên phẩm kế tiếp.
  *               Chọn như TÚI đồ. Vật khóa / đang lắp / trang bị không bỏ vào lò được.
- *               Tỉ lệ: Phàm 100%, mỗi phẩm cao hơn giảm 10%. Phí = max(sàn theo phẩm, 30% tổng giá 3 món) × định hướng.
+ *               Tỉ lệ: Phàm 100%, mỗi phẩm cao hơn giảm 10%. Phí = max(sàn theo phẩm, 15% tổng giá 3 món) × định hướng.
  *               Thất bại mất linh thạch (+ nguyên liệu: dưới Thiên 50%, từ Thiên 100%); bại 2 lần LIỀN ở CÙNG PHẨM
  *               thì lần kế chắc chắn thành (đếm riêng theo phẩm).
  *  - Sổ       : món lần đầu ra từ lò vật phẩm được ghi sổ (xuyên kiếp) và cộng điểm; đủ bộ (loại × phẩm) thưởng thêm.
  *               Điểm đổi lấy món "chỉ khai bảo" (tag chi_khai_bao).
  *  - Hàng loạt: chọn nhóm loại + phẩm, khai N lò liền (mỗi lò 3 vật rẻ nhất, 1 lượt, tung riêng, pity nối tiếp).
- *  - Ngự linh : 2 con cùng loại, cùng huyết mạch, cùng giống → con chính lên 1 bậc huyết mạch; con kia mất.
- *               Thành hay bại, con chính đều suy yếu (trọng thương) và tu vi tụt 1 giai; con hiến tế luôn mất.
+ *  - Ngự linh : 2 con cùng loại, cùng huyết mạch → con chính lên 1 bậc huyết mạch; con kia mất.
+ *               Bại: phạt như tiến hóa hỏng của game (−30% tu vi 1 tiểu cảnh giới / khôi lỗi hư hại), 50% giữ con hiến tế.
  *  - Cắn nuốt: con chính nuốt 2 con hiến tế cùng loại (huyết mạch ≥ con chính − 1) để lấy / thay / nâng 1 chiêu,
  *               đặc tính hoặc dòng. Tốn 3 thức ăn ngự linh hợp con + linh thạch. Luôn thành, con chính giảm 1 tiểu cảnh giới.
  * Khai lò không tốn thời gian; chỉ chặn khi kiếp đã hết hoặc đang giao chiến.
- * Mỗi năm hồi 1 lượt, tối đa 10 lượt (dùng chung cho mọi thẻ).
+ * Mỗi năm hồi 2 lượt, tối đa 50 lượt (dùng chung cho mọi thẻ).
  * Thành phẩm là vật gốc của game: giao dịch, bán được như thường và cộng dồn vào ô sẵn có.
  * (Bản ≤ 1.4.0 tạo vật "(Dung Lô)" giá 0; tick hook tự trả lại giá gốc cho các vật đó.)
  * Mọi thay đổi dữ liệu đi qua addAction / addTickHook. Không gọi mạng, không đụng localStorage.
@@ -27,7 +27,8 @@
   var MOD_ID = 'van_tuong_dung_lo';
   var SO_NGUYEN_LIEU = 3;
   var SO_NGU_LINH = 2;
-  var LUOT_TOI_DA = 10;
+  var LUOT_TOI_DA = 50;
+  var LUOT_MOI_NAM = 2;
   var LUOT_BAN_DAU = 1;
 
   var THU_TU_LOAI = ['dan_duoc', 'linh_duoc', 'nguyen_lieu', 'yeu_tai', 'cong_phap', 'phap_khi', 'phu_luc', 'don_phuong',
@@ -65,15 +66,24 @@
   var KY = ['sơ kỳ', 'trung kỳ', 'hậu kỳ', 'đại viên mãn'];
   var THUONG_SONG = ['Lành lặn', 'Thương nhẹ', 'Thương nặng', 'Trọng thương', 'Hấp hối'];
   var THUONG_LUYEN = ['Nguyên vẹn', 'Sứt mẻ', 'Hư hại', 'Hư hại nặng', 'Vỡ nát'];
-  var MUC_SUY_YEU = 3;          // mức thương sau dung hợp (3 = Trọng thương: còn ra trận được nhưng rất yếu)
-  // Sau dung hợp (thành hay bại): tu vi tụt 1 giai (đang Vô giai thì về sơ kỳ).
-  function giaiSauDungHop(f) {
-    var r = Number(f.realm) || 0;
-    return r > 0 ? { realm: r - 1, stage: Number(f.stage) || 0 } : { realm: 0, stage: 0 };
+  // 1.17.0: dung hợp ngự linh bại thì phạt như tiến hóa hỏng của game (wiki 0.3.3):
+  // con sống (thú, linh thú, trùng) mất 30% tu vi một tiểu cảnh giới; khôi lỗi / thi / hồn bị Hư hại (mức 2).
+  // Thành thì con chính không mất gì. Bỏ trọng thương và tụt giai của bản cũ.
+  var MUC_SUY_YEU = 2;
+  var TI_LE_MAT_TU_VI = 0.3;
+  var TU_VI_KY_GAME = [20, 40, 130, 800, 2000, 4000];   // game: tu vi 1 tiểu cảnh giới = bảng[giai] × 0,3
+  function tuViMotKy(f) {
+    var r = Math.max(0, Math.min(TU_VI_KY_GAME.length - 1, Math.round(Number(f.realm) || 0)));
+    return TU_VI_KY_GAME[r] * 0.3;
   }
+  function tuViMatKhiBai(f) { return laLuyen(f) ? 0 : Math.round(TI_LE_MAT_TU_VI * tuViMotKy(f) * 10) / 10; }
+  var TI_LE_GIU_HIEN_TE = 0.5;  // bại: 50% giữ lại con hiến tế
   var PHI_NGU_LINH = [0, 100, 300, 800, 2000, 5000]; // theo huyết mạch hiện tại
-  var TI_LE_NGU_GIAM = 0.1;     // tỉ lệ thành: 90% ở Phàm huyết, mỗi bậc huyết mạch (phẩm chất) cao hơn giảm 10% (Thần huyết 50%)
-  var TI_LE_NGU_MIN = 0.05;
+  // Tỉ lệ thành theo huyết mạch con chính: Phàm→Linh 100%, Linh→Dị 100%, Dị→Chân 95%, Chân→Thần 80%, Thần→Thánh 50%.
+  var TI_LE_NGU = [0, 1, 1, 0.95, 0.8, 0.5, 0.5];
+  var GIAI_TI_LE_NGU = 'Phàm→Linh 100%, Linh→Dị 100%, Dị→Chân 95%, Chân→Thần 80%, Thần→Thánh 50%';
+  var GIAI_BAI_NGU = 'Bại: giữ huyết mạch, mất phí; con sống mất 30% tu vi một tiểu cảnh giới, khôi lỗi / thi / hồn bị hư hại; ' +
+    '50% giữ lại con hiến tế; lần sau ở bậc này bảo đảm thành. Thành: con chính không mất gì, con hiến tế mất.';
   var NGU_LUC_NEN = [6, 8, 10, 13, 14, 16];           // bảng ngự lực theo huyết mạch của game
 
   // Badge phẩm chất ngắn (1 chữ; 2 bậc cao của chất luyện giữ 2 chữ).
@@ -87,7 +97,7 @@
   var TI_LE_GIU_NGUYEN_LIEU = 0.5; // lò vật phẩm thất bại (nguyên liệu dưới PHAM_NO_MAT_HET): 50% chỉ mất linh thạch, giữ nguyên liệu
   var PHAM_NO_MAT_HET = 5;         // 1.16.0: nguyên liệu Thiên phẩm trở lên nổ lò thì mất cả 3 món
   var PITY_CAN = 2;                // 1.16.0: bại liền chừng này lần ở cùng phẩm thì lần sau chắc thành (lò vật phẩm)
-  var TI_LE_PHI_GIA = 0.3;         // 1.16.0: phí lò vật phẩm = max(sàn BAC[pham].phi, 30% tổng giá 3 món) × định hướng
+  var TI_LE_PHI_GIA = 0.15;        // 1.17.0: phí lò vật phẩm = max(sàn BAC[pham].phi, 15% tổng giá 3 món) × định hướng (1.16.0: 30%)
   var DONG_TOI_DA = 4;          // số dòng tối đa của một con (game: 4)
   var DONG_BAC_GOP_TOI_DA = 3;  // gộp dòng cùng bậc chỉ lên tới bậc 3 (Thiên), như game
   var CHIEU_BAC_TOI_DA = 3;     // bậc chiêu tối đa (game: 3)
@@ -334,7 +344,7 @@
     (ids || []).forEach(function (id) { var it = content.items.get(id); var g = Number(it && it.gia) || 0; if (g > 0) t += g; });
     return t;
   }
-  // Phí 1 lò (dùng chung action + UI): max(sàn theo phẩm, 30% tổng giá) × định hướng.
+  // Phí 1 lò (dùng chung action + UI): max(sàn theo phẩm, 15% tổng giá) × định hướng.
   function phiLo(content, ids, pham, he, nl) {
     var san = BAC[pham] ? BAC[pham].phi : 0;
     return Math.max(san, Math.round(TI_LE_PHI_GIA * tongGiaNl(content, ids))) * heSoDinhHuong(he, nl);
@@ -623,17 +633,16 @@
     return out;
   }
 
-  // Lượt: mỗi năm hồi 1, tối đa 5. data = { luot, nam }.
+  // Lượt: mỗi năm hồi LUOT_MOI_NAM, tối đa LUOT_TOI_DA. data = { luot, nam }.
   function tinhLuot(data, namNay) {
     var nam = Math.floor(Number(namNay) || 0);
     if (!data || typeof data.luot !== 'number' || typeof data.nam !== 'number') {
       return { luot: LUOT_BAN_DAU, moc: nam, conNam: LUOT_BAN_DAU >= LUOT_TOI_DA ? 0 : 1 };
     }
     // Lượt mua thêm có thể vượt trần; khi đã ở / vượt trần thì không hồi thêm.
-    var luot = data.luot >= LUOT_TOI_DA ? data.luot : Math.min(LUOT_TOI_DA, data.luot + Math.max(0, nam - data.nam));
-    var conNam = 0;
-    if (luot < LUOT_TOI_DA) conNam = Math.max(1, data.nam + (luot - data.luot) + 1 - nam);
-    return { luot: luot, moc: nam, conNam: conNam };
+    var luot = data.luot >= LUOT_TOI_DA ? data.luot
+      : Math.min(LUOT_TOI_DA, data.luot + LUOT_MOI_NAM * Math.max(0, nam - data.nam));
+    return { luot: luot, moc: nam, conNam: luot < LUOT_TOI_DA ? 1 : 0 };
   }
   function docData(run) { return run && run.modData ? run.modData[MOD_ID] : undefined; }
   function saoChep(o) { return o ? JSON.parse(JSON.stringify(o)) : {}; }
@@ -681,9 +690,9 @@
   function dangTheoBen(nv, id) {
     return nv.petSlot === id || (Array.isArray(nv.familiarSlots) && nv.familiarSlots.indexOf(id) >= 0);
   }
-  // Không cần cùng giai (cảnh giới): chỉ cần cùng loại, cùng giống, cùng huyết mạch.
+  // Không cần cùng giai, không cần cùng giống (từ 1.17.0): chỉ cần cùng loại, cùng huyết mạch.
   function cungGiong(a, b) {
-    return a.kind === b.kind && a.template === b.template && Math.round(a.aptitude) === Math.round(b.aptitude);
+    return a.kind === b.kind && Math.round(a.aptitude) === Math.round(b.aptitude);
   }
   function mucThuong(f) { return f && f.injury ? Number(f.injury.level) || 0 : 0; }
   // Con đang suy yếu (bị thương) không làm con chính được, phải tu bổ trước.
@@ -693,7 +702,7 @@
     return '';
   }
   function tenNguLinhNgan(f) { try { return tenNguLinh(TT.content, f); } catch (e) { return 'Con này'; } }
-  function tiLeNgu(f) { return Math.max(TI_LE_NGU_MIN, 1 - TI_LE_NGU_GIAM * aptCua(f)); }
+  function tiLeNgu(f) { var a = aptCua(f); return TI_LE_NGU[a] != null ? TI_LE_NGU[a] : TI_LE_NGU[TI_LE_NGU.length - 1]; }
   function aptCua(f, apt) { return Math.max(1, Math.min(HUYET_MACH_MAX, Math.round(apt == null ? f.aptitude : apt) || 1)); }
   // Nhãn huyết mạch tô màu đúng bậc như game (class apt-N của game đặt biến --apt).
   function nhanHuyetMach(doc, f, apt) {
@@ -757,7 +766,7 @@
     var loai = dau.loai, pham = phamCua(dau), bac = BAC[pham];
     if (!bac) return { loi: 'Phẩm nguyên liệu không hợp lệ.' };
     var lt = tinhLuot(d, run.nam);
-    if (lt.luot < 1) return { loi: 'Hết lượt dung hợp. Mỗi năm hồi 1 lượt.' };
+    if (lt.luot < 1) return { loi: 'Hết lượt dung hợp. Mỗi năm hồi ' + LUOT_MOI_NAM + ' lượt.' };
 
     var can = demTheoId(ids);
     for (var id in can) {
@@ -1038,39 +1047,47 @@
       if (cac.some(function (f) { return !f; })) return loi('Không tìm thấy con trong ngự linh đại.');
       var chinh = cac[0];
       for (var i = 1; i < cac.length; i++) {
-        if (!cungGiong(chinh, cac[i])) return loi('Phải cùng loại, cùng huyết mạch, cùng giống.');
+        if (!cungGiong(chinh, cac[i])) return loi('Phải cùng loại, cùng huyết mạch.');
       }
       var apt = Math.round(Number(chinh.aptitude) || 1);
       var khongChinh = lyDoKhongLamChinh(chinh);
       if (khongChinh) return loi(khongChinh);
       var lt = tinhLuot(d, run.nam);
-      if (lt.luot < 1) return loi('Hết lượt dung hợp. Mỗi năm hồi 1 lượt.');
+      if (lt.luot < 1) return loi('Hết lượt dung hợp. Mỗi năm hồi ' + LUOT_MOI_NAM + ' lượt.');
       var phi = PHI_NGU_LINH[apt] || PHI_NGU_LINH[PHI_NGU_LINH.length - 1];
       var linhThach = Number(nv.linhThach) || 0;
       if (linhThach < phi) return loi('Thiếu ' + soDep(phi - linhThach) + ' linh thạch.');
 
-      var truoc = { aptitude: apt, realm: Number(chinh.realm) || 0, stage: Number(chinh.stage) || 0 };
+      var truoc = { aptitude: apt, realm: Number(chinh.realm) || 0, stage: Number(chinh.stage) || 0, exp: Number(chinh.exp) || 0 };
       var tenPhu = cac.slice(1).map(function (f) { return tenNguLinh(content, f); });
       var tiLe = Math.min(1, tiLeNgu(chinh) + thuongCapLo(capLoCua(d.lo)));
       // Pity theo bậc huyết mạch: lần trước bại ở bậc này thì lần này chắc chắn thành.
       var baoDam = coPityNgu(d, apt);
       var thanhCong = baoDam || ctx.random() < tiLe;
+      // Bại: 50% giữ lại con hiến tế.
+      var giuPhu = !thanhCong && ctx.random() < TI_LE_GIU_HIEN_TE;
 
-      // Con hiến tế: luôn mất (thành hay bại), gỡ như khi thả đi (ngự linh đại, khế vị, theo bên).
-      for (var j = 1; j < cac.length; j++) {
-        var bo = cac[j].id;
-        nv.familiars = nv.familiars.filter(function (f) { return f.id !== bo; });
-        if (nv.petSlot === bo) nv.petSlot = null;
-        if (Array.isArray(nv.familiarSlots)) nv.familiarSlots = nv.familiarSlots.filter(function (x) { return x !== bo; });
+      // Con hiến tế mất (trừ khi bại mà giữ được), gỡ như khi thả đi (ngự linh đại, khế vị, theo bên).
+      if (!giuPhu) {
+        for (var j = 1; j < cac.length; j++) {
+          var bo = cac[j].id;
+          nv.familiars = nv.familiars.filter(function (f) { return f.id !== bo; });
+          if (nv.petSlot === bo) nv.petSlot = null;
+          if (Array.isArray(nv.familiarSlots)) nv.familiarSlots = nv.familiarSlots.filter(function (x) { return x !== bo; });
+        }
       }
-      // Thành: +1 huyết mạch. Bại: giữ huyết mạch (con chính không mất).
-      if (thanhCong) chinh.aptitude = apt + 1;
-      // Cả hai trường hợp: tu vi tụt 1 giai và suy yếu.
-      var sau = giaiSauDungHop(chinh);
-      chinh.realm = sau.realm;
-      chinh.stage = sau.stage;
-      chinh.exp = 0;
-      chinh.injury = { level: Math.max(MUC_SUY_YEU, mucThuong(chinh)), healed: 0 };
+      var matTuVi = 0;
+      if (thanhCong) {
+        // Thành: +1 huyết mạch, con chính không mất gì.
+        chinh.aptitude = apt + 1;
+      } else if (laLuyen(chinh)) {
+        // Bại, khôi lỗi / thi / hồn: Hư hại như tiến hóa hỏng của game.
+        chinh.injury = { level: Math.max(MUC_SUY_YEU, mucThuong(chinh)), healed: 0 };
+      } else {
+        // Bại, con sống: mất 30% tu vi một tiểu cảnh giới (không tụt kỳ).
+        matTuVi = Math.min(Number(chinh.exp) || 0, tuViMatKhiBai(chinh));
+        chinh.exp = Math.max(0, (Number(chinh.exp) || 0) - tuViMatKhiBai(chinh));
+      }
 
       nv.linhThach = linhThach - phi;
       d.luot = lt.luot - 1;
@@ -1085,11 +1102,12 @@
 
       ghiKetQua(ctx, d, {
         nguLinh: true, thanhCong: thanhCong, baoDam: baoDam, tiLe: baoDam ? 1 : tiLe, apt: apt, id: chinh.id, ten: tenNguLinh(content, chinh), kind: chinh.kind,
-        tenPhu: tenPhu, phi: phi, truoc: truoc,
-        sau: { aptitude: chinh.aptitude, realm: chinh.realm, stage: chinh.stage }
+        tenPhu: tenPhu, giuPhu: giuPhu, matTuVi: matTuVi, thuong: mucThuong(chinh), phi: phi, truoc: truoc,
+        sau: { aptitude: chinh.aptitude, realm: chinh.realm, stage: chinh.stage, exp: Number(chinh.exp) || 0 }
       });
       MOD.log((thanhCong ? 'Dung hợp ngự linh thành: ' + tenNguLinh(content, chinh) + ' lên ' + tenHuyetMach(chinh)
-        : 'Dung hợp ngự linh bại: ' + tenNguLinh(content, chinh) + ' tụt 1 giai') + ', hiến tế ' + tenPhu.join(', '));
+        : 'Dung hợp ngự linh bại: ' + tenNguLinh(content, chinh)) +
+        (giuPhu ? ', giữ lại ' : ', hiến tế ') + tenPhu.join(', '));
     } catch (e) {
       try { MOD.log('Lỗi khi dung hợp ngự linh: ' + loiCua(e)); } catch (e2) { /* bỏ qua */ }
       try { ghiKetQua(ctx, layData(ctx), { loi: 'Lò trục trặc: ' + loiCua(e) }); } catch (e3) { /* bỏ qua */ }
@@ -1257,7 +1275,7 @@
         if (!thuCoTheBo(content, chinh, opt.loai).some(function (x) { return x.id === boDi; })) return loi('Chọn một thứ của con chính để bỏ.');
       }
       var lt = tinhLuot(d, run.nam);
-      if (lt.luot < 1) return loi('Hết lượt dung hợp. Mỗi năm hồi 1 lượt.');
+      if (lt.luot < 1) return loi('Hết lượt dung hợp. Mỗi năm hồi ' + LUOT_MOI_NAM + ' lượt.');
       var apt = aptCua(chinh);
       var phi = PHI_NGU_LINH[apt] || PHI_NGU_LINH[PHI_NGU_LINH.length - 1];
       var linhThach = Number(nv.linhThach) || 0;
@@ -1362,7 +1380,7 @@
       var dong = String(arg && arg.dong || '');
       if (!dongXauCua(chinh).some(function (p) { return p.id === dong; })) return loi('Con chính không có dòng xấu này.');
       var lt = tinhLuot(d, run.nam);
-      if (lt.luot < 1) return loi('Hết lượt dung hợp. Mỗi năm hồi 1 lượt.');
+      if (lt.luot < 1) return loi('Hết lượt dung hợp. Mỗi năm hồi ' + LUOT_MOI_NAM + ' lượt.');
       var apt = aptCua(chinh), phi = PHI_NGU_LINH[apt] || PHI_NGU_LINH[PHI_NGU_LINH.length - 1];
       var linhThach = Number(nv.linhThach) || 0;
       if (linhThach < phi) return loi('Thiếu ' + soDep(phi - linhThach) + ' linh thạch.');
@@ -2066,12 +2084,15 @@
         k1.appendChild(dong(doc, kq.ten, kq.thanhCong
           ? truocSau(doc, nhanHuyetMach(doc, gia, kq.truoc.aptitude), nhanHuyetMach(doc, gia, kq.sau.aptitude), true)
           : hangTag(doc, nhanHuyetMach(doc, gia, kq.truoc.aptitude), el(doc, 'span', 'hud-phu', 'giữ nguyên'))));
-        k1.appendChild(dong(doc, 'Tu vi', truocSau(doc, tagTuVi(doc, kq.truoc.realm, kq.truoc.stage), tagTuVi(doc, kq.sau.realm, kq.sau.stage), kq.sau.realm < kq.truoc.realm ? false : null)));
+        if (kq.matTuVi > 0) k1.appendChild(dong(doc, 'Tu vi', el(doc, 'span', 'vtdl-thieu', '−' + soDep(kq.matTuVi))));
         k1.appendChild(dong(doc, 'Tỉ lệ', soTiLe(doc, kq.tiLe, kq.baoDam)));
         k1.appendChild(dong(doc, 'Phí', '◈ ' + soDep(kq.phi)));
         w.appendChild(k1);
-        w.appendChild(xnRuiRo(doc, (f ? tenThuong(f) : THUONG_SONG[MUC_SUY_YEU]) + ' · cần tu bổ'));
-        if ((kq.tenPhu || []).length) w.appendChild(xnRuiRo(doc, 'Đã mất: ' + kq.tenPhu.join(', ')));
+        if (!kq.thanhCong && kq.thuong > 0) w.appendChild(xnRuiRo(doc, (f ? tenThuong(f) : THUONG_LUYEN[MUC_SUY_YEU]) + ' · cần tu bổ'));
+        if ((kq.tenPhu || []).length) {
+          if (kq.giuPhu) w.appendChild(dong(doc, 'Giữ lại', el(doc, 'span', 'vtdl-ok', kq.tenPhu.join(', '))));
+          else w.appendChild(xnRuiRo(doc, 'Đã mất: ' + kq.tenPhu.join(', ')));
+        }
         if (!kq.thanhCong) {
           var a = kq.apt || kq.truoc.aptitude;
           w.appendChild(dongBaoDam(doc, laLuyen(gia) ? 'Chất luyện ' + CHAT_LUYEN[a] : HUYET_MACH[a]));
@@ -2136,7 +2157,7 @@
     if (!st) return 'Chưa vào kiếp nào.';
     var run = st.run, nv = run.nhanVat;
     if (lyDoBan(run)) return lyDoBan(run);
-    if (luot < 1) return 'Hết lượt. Mỗi năm hồi 1 lượt.';
+    if (luot < 1) return 'Hết lượt. Mỗi năm hồi ' + LUOT_MOI_NAM + ' lượt.';
     var lo = loHienTai(content);
     if (!lo) return 'Bấm vật trong túi để bỏ vào lò.';
     if (UI.lo.length < SO_NGUYEN_LIEU) return 'Cần đủ ' + SO_NGUYEN_LIEU + ' nguyên liệu (còn thiếu ' + (SO_NGUYEN_LIEU - UI.lo.length) + ').';
@@ -2902,7 +2923,7 @@
           return '';
         },
         lyDoPhu: function (chinh, f) {
-          return cungGiong(chinh, f) ? '' : 'Phải cùng loại, cùng giống, cùng huyết mạch với ' + tenNguLinh(TT.content, chinh) + '.';
+          return cungGiong(chinh, f) ? '' : 'Phải cùng loại, cùng huyết mạch với ' + tenNguLinh(TT.content, chinh) + '.';
         }
       };
     }
@@ -3055,7 +3076,7 @@
         var o = el(doc, 'div', 'vtdl-o-ngu ket-qua' + (f ? ' apt-' + aptCua(f, cheDo === 'ngu' ? Math.min(HUYET_MACH_MAX, aptCua(f) + 1) : null) : ' trong'));
         o.appendChild(el(doc, 'span', 'vtdl-nhan-o', 'Kết quả'));
         if (!f) { o.appendChild(el(doc, 'span', 'vtdl-cong', '?')); return o; }
-        var sau = cheDo === 'ngu' ? giaiSauDungHop(f) : haTieuCanhGioi(f);
+        var sau = cheDo === 'ngu' ? { realm: Number(f.realm) || 0, stage: Number(f.stage) || 0 } : haTieuCanhGioi(f);
         if (cheDo === 'ngu') {
           o.appendChild(hangTag(doc, nhanHuyetMach(doc, f), muiTen(doc), nhanHuyetMach(doc, f, Math.min(HUYET_MACH_MAX, aptCua(f) + 1))));
           o.appendChild(soTiLe(doc, tiLeNguLo(f), coPityNgu(data, aptCua(f))));
@@ -3084,14 +3105,13 @@
         oThienCo.appendChild(k('section', { title: 'Thiên cơ' }));
         var tc = el(doc, 'div', 'vtdl-khung');
         if (cheDo === 'ngu') {
-          var sauNgu = giaiSauDungHop(chinh);
           tc.appendChild(dong(doc, laLuyen(chinh) ? 'Chất luyện' : 'Huyết mạch', truocSau(doc, nhanHuyetMach(doc, chinh), nhanHuyetMach(doc, chinh, apt + 1), true)));
-          tc.appendChild(dong(doc, 'Tu vi', truocSau(doc, tagTuVi(doc, chinh.realm, chinh.stage), tagTuVi(doc, sauNgu.realm, sauNgu.stage), sauNgu.realm < (Number(chinh.realm) || 0) ? false : null)));
-          tc.appendChild(dong(doc, 'Ngự lực', truocSau(doc, String(uocNguLuc(chinh, nv.canhGioi)), String(uocNguLuc(chinh, nv.canhGioi, apt + 1, sauNgu.realm))),
+          tc.appendChild(dong(doc, 'Ngự lực', truocSau(doc, String(uocNguLuc(chinh, nv.canhGioi)), String(uocNguLuc(chinh, nv.canhGioi, apt + 1, Number(chinh.realm) || 0))),
             'Ước tính theo công thức của game, chưa tính phần giảm từ tâm pháp / bảo vật.'));
           var cTh = el(doc, 'div', 'vtdl-hang-chip');
-          cTh.appendChild(chipRuiRo(doc, (laLuyen(chinh) ? THUONG_LUYEN : THUONG_SONG)[MUC_SUY_YEU] + ' sau lò', 'Thành hay bại, con chính đều suy yếu, cần tu bổ trước khi làm con chính lần nữa.'));
-          cTh.appendChild(chipRuiRo(doc, 'Mất con hiến tế'));
+          if (tiLeNguLo(chinh) < 1 && !coPityNgu(data, apt)) cTh.appendChild(chipRuiRo(doc, 'Bại: ' + (laLuyen(chinh) ? THUONG_LUYEN[MUC_SUY_YEU] : '−' + soDep(tuViMatKhiBai(chinh)) + ' tu vi'),
+            'Như tiến hóa hỏng của game: con sống mất 30% tu vi một tiểu cảnh giới; khôi lỗi, thi, hồn bị ' + THUONG_LUYEN[MUC_SUY_YEU].toLowerCase() + '. Thành thì không mất gì.'));
+          cTh.appendChild(chipRuiRo(doc, 'Mất con hiến tế', 'Bại thì ' + Math.round(TI_LE_GIU_HIEN_TE * 100) + '% giữ lại con hiến tế.'));
           tc.appendChild(cTh);
           ruiRo.push('Mất ' + cfg.soPhu + ' con');
           if (!lyDo && S.phu.length < cfg.soPhu) lyDo = 'Chọn con hiến tế';
@@ -3238,9 +3258,8 @@
         var tiLeDay = cheDo === 'ngu' ? tiLeNguLo(chinh) : 1;
         var giaiTiLe = cheDo === 'ngu'
           ? (baoDamNgu ? 'Lần trước bại ở bậc này: lần này chắc chắn thành.\n' : '') +
-            'Phàm huyết 90%, mỗi bậc huyết mạch cao hơn −' + Math.round(TI_LE_NGU_GIAM * 100) + '%' +
-            (capLoHienTai() > 1 ? ', lò +' + Math.round(thuongCapLo(capLoHienTai()) * 100) + '%' : '') + '.\n' +
-            'Bại: giữ huyết mạch, con chính không mất; lần sau ở bậc này bảo đảm thành. Thành hay bại: con chính trọng thương, tụt 1 giai; con hiến tế mất.'
+            GIAI_TI_LE_NGU +
+            (capLoHienTai() > 1 ? ', lò +' + Math.round(thuongCapLo(capLoHienTai()) * 100) + '%' : '') + '.\n' + GIAI_BAI_NGU
           : 'Luôn thành. Con chính giảm 1 tiểu cảnh giới; con hiến tế mất.';
         oDay.appendChild(theSo(doc, soTiLe(doc, tiLeDay, baoDamNgu), 'Tỉ lệ', giaiTiLe));
         var phiDay = el(doc, 'span', 'vtdl-hang-tag');
@@ -3357,7 +3376,7 @@
     }
 
     function xacNhanNgu(chinh, cacPhu, phi) {
-      var apt = aptCua(chinh), sau = giaiSauDungHop(chinh);
+      var apt = aptCua(chinh);
       var baoDam = coPityNgu(docData(trangThai() && trangThai().run), apt), tiLe = tiLeNguLo(chinh);
       xacNhanThe({
         loai: 'ngu', title: 'Dung hợp huyết mạch?', ok: 'Dung hợp',
@@ -3365,10 +3384,12 @@
           w.appendChild(dauNgu(d2, chinh, truocSau(d2, nhanHuyetMach(d2, chinh), nhanHuyetMach(d2, chinh, apt + 1), true)));
           var hs = el(d2, 'div', 'vtdl-hang-chip');
           hs.appendChild(theSo(d2, soTiLe(d2, tiLe, baoDam), 'Tỉ lệ'));
-          hs.appendChild(truocSau(d2, tagTuVi(d2, chinh.realm, chinh.stage), tagTuVi(d2, sau.realm, sau.stage), sau.realm < (Number(chinh.realm) || 0) ? false : null));
           w.appendChild(hs);
-          w.appendChild(xnRuiRo(d2, 'Mất:', anhHienTe(d2, cacPhu)));
-          w.appendChild(xnRuiRo(d2, (laLuyen(chinh) ? THUONG_LUYEN : THUONG_SONG)[MUC_SUY_YEU] + ' sau lò'));
+          w.appendChild(xnRuiRo(d2, 'Hiến tế:', anhHienTe(d2, cacPhu)));
+          if (tiLe < 1 && !baoDam) {
+            w.appendChild(xnRuiRo(d2, 'Bại: ' + (laLuyen(chinh) ? THUONG_LUYEN[MUC_SUY_YEU] : '−' + soDep(tuViMatKhiBai(chinh)) + ' tu vi') +
+              ' · ' + Math.round(TI_LE_GIU_HIEN_TE * 100) + '% giữ con hiến tế'));
+          }
           w.appendChild(xnPhi(d2, k2, phi, ['1 lượt']));
         }
       }).then(function (ok) {
@@ -4142,8 +4163,15 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '1.16.0';
+  var PHIEN_BAN = '1.17.0';
   var RELEASE_NOTES = [
+    { ban: '1.17.0', muc: [
+      'Dung hợp ngự linh dễ hơn, theo luật nuôi thú mới của game (bản 0.3.3): tỉ lệ Phàm→Linh 100%, Linh→Dị 100%, Dị→Chân 95%, Chân→Thần 80%, Thần→Thánh 50% (cộng thưởng lò).',
+      'Thành: con chính không còn trọng thương, không tụt giai. Bại: như tiến hóa hỏng của game, con sống mất 30% tu vi một tiểu cảnh giới, khôi lỗi / thi / hồn bị hư hại; 50% giữ lại con hiến tế.',
+      'Con hiến tế không cần cùng giống nữa, chỉ cần cùng loại và cùng huyết mạch.',
+      'Lò vật phẩm: phí theo giá giảm từ 30% xuống 15% tổng giá 3 món (sàn theo phẩm giữ nguyên).',
+      'Lượt dung hợp: mỗi năm hồi 2 lượt, lưu tối đa 50 (trước 1 lượt, tối đa 10).'
+    ] },
     { ban: '1.16.0', muc: [
       'Phí lò vật phẩm theo giá nguyên liệu: 30% tổng giá 3 món bỏ vào (không thấp hơn phí cũ của phẩm đó). Định hướng vẫn ×2 / ×3.',
       'Bảo đảm mới: bại 2 lần liền ở cùng phẩm thì lần sau chắc thành (lò hiện đếm 0/2, 1/2). Ngự linh giữ như cũ.',
@@ -4287,7 +4315,7 @@
         }
         w.appendChild(el(doc, 'p', null, 'Vạn vật đồng nguyên, nhập lò hóa một. Lò luyện vật phẩm và ngự linh cấp thấp thành cấp cao hơn.'));
         muc('Chung', [
-          'Mỗi lần khai lò tốn 1 lượt. Mỗi năm hồi 1 lượt, lưu tối đa ' + LUOT_TOI_DA + ' lượt (dùng chung mọi thẻ).',
+          'Mỗi lần khai lò tốn 1 lượt. Mỗi năm hồi ' + LUOT_MOI_NAM + ' lượt, lưu tối đa ' + LUOT_TOI_DA + ' lượt (dùng chung mọi thẻ).',
           'Khai lò không tốn thời gian; chỉ không khai được khi đang giao chiến.',
           'Thẻ Cập nhật: xem phiên bản, bật tự kiểm tra bản mới mỗi 30 phút và cách cập nhật.',
           'Badge màu: huyết mạch / chất luyện (Phàm, Linh, Dị, Chân, Thần, Thánh / Hạ, Trung, Thượng, Cực, Hoàn mỹ, Thông thần), tu vi (giai · kỳ), bậc chiêu và bậc dòng. Rê chuột hoặc giữ ngón tay lên badge để xem tên đầy đủ.',
@@ -4314,9 +4342,9 @@
           'Thẻ 📜 Sổ: xem từng bộ (món đã ra rõ, chưa ra mờ) và đổi điểm lấy món chỉ khai bảo. Giá theo phẩm: ' + [1, 2, 3, 4, 5, 6, 7].map(function (p) { return GIA_DOI[p]; }).join(' / ') + ' điểm (Phàm → Thần).'
         ]);
         muc('Ngự linh', [
-          SO_NGU_LINH + ' con cùng loại, cùng huyết mạch, cùng giống (không cần cùng giai). Con chọn đầu là con chính.',
-          'Tỉ lệ 90% ở Phàm huyết, mỗi bậc huyết mạch của con chính cao hơn giảm ' + Math.round(TI_LE_NGU_GIAM * 100) + '%. Thành: con chính lên 1 bậc huyết mạch. Bại: giữ huyết mạch, con chính không mất, và lần dung hợp kế tiếp ở cùng bậc huyết mạch chắc chắn thành (bảo đảm).',
-          'Thành hay bại, con chính đều suy yếu (trọng thương) và tụt 1 giai; con hiến tế luôn mất. Con đang bị thương phải tu bổ trước.'
+          SO_NGU_LINH + ' con cùng loại, cùng huyết mạch (không cần cùng giống, cùng giai). Con chọn đầu là con chính.',
+          'Tỉ lệ theo huyết mạch con chính: ' + GIAI_TI_LE_NGU + ' (cộng thưởng lò). Thành: con chính lên 1 bậc huyết mạch.',
+          GIAI_BAI_NGU + ' Con đang bị thương phải tu bổ trước.'
         ]);
         muc('Cắn nuốt', [
           'Con chính nuốt ' + SO_HIEN_TE_NUOT + ' con hiến tế cùng loại (huyết mạch tối thiểu thấp hơn con chính 1 bậc) để lấy 1 chiêu, đặc tính hoặc dòng.',
@@ -4436,7 +4464,7 @@
       nutMua.classList.add('vtdl-nut-mua');
       h2.appendChild(nutMua);
       var hoi = el(c.doc, 'span', 'hud-phu', lt.luot >= LUOT_TOI_DA ? 'Đầy' : '⏳' + lt.conNam + 'n');
-      hoi.title = lt.luot >= LUOT_TOI_DA ? 'Lượt đã đầy' : '+1 lượt sau ' + lt.conNam + ' năm (mỗi năm hồi 1, tối đa ' + LUOT_TOI_DA + ')';
+      hoi.title = lt.luot >= LUOT_TOI_DA ? 'Lượt đã đầy' : '+' + LUOT_MOI_NAM + ' lượt sau ' + lt.conNam + ' năm (tối đa ' + LUOT_TOI_DA + ')';
       h2.appendChild(hoi);
       oTrangThai.appendChild(h2);
     });

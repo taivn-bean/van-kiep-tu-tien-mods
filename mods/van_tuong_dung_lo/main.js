@@ -27,8 +27,8 @@
   var MOD_ID = 'van_tuong_dung_lo';
   var SO_NGUYEN_LIEU = 2;
   var SO_NGU_LINH = 2;
-  var LUOT_TOI_DA = 50;
-  var LUOT_MOI_NAM = 2;
+  var LUOT_TOI_DA = 1000;
+  var LUOT_MOI_NAM = 30;
   var LUOT_BAN_DAU = 1;
 
   var THU_TU_LOAI = ['dan_duoc', 'linh_duoc', 'nguyen_lieu', 'yeu_tai', 'cong_phap', 'phap_khi', 'phu_luc', 'don_phuong',
@@ -77,10 +77,10 @@
     return TU_VI_KY_GAME[r] * 0.3;
   }
   function tuViMatKhiBai(f) { return laLuyen(f) ? 0 : Math.round(TI_LE_MAT_TU_VI * tuViMotKy(f) * 10) / 10; }
-  var TI_LE_GIU_HIEN_TE = 0.5;  // bại: 50% giữ lại con hiến tế
+  var TI_LE_GIU_HIEN_TE = 0.8;  // bại: 50% giữ lại con hiến tế
   var PHI_NGU_LINH = [0, 10, 20, 40, 60, 80]; // theo huyết mạch hiện tại
   // Tỉ lệ thành theo huyết mạch con chính: Phàm→Linh 100%, Linh→Dị 100%, Dị→Chân 95%, Chân→Thần 80%, Thần→Thánh 50%.
-  var TI_LE_NGU = [0, 1, 1, 0.95, 0.8, 0.5, 0.5];
+  var TI_LE_NGU = [0, 1, 1, 0.95, 0.8, 0.7, 0.6];
   var GIAI_TI_LE_NGU = 'Phàm→Linh 100%, Linh→Dị 100%, Dị→Chân 95%, Chân→Thần 80%, Thần→Thánh 50%';
   var GIAI_BAI_NGU = 'Bại: giữ huyết mạch, mất phí; con sống mất 30% tu vi một tiểu cảnh giới, khôi lỗi / thi / hồn bị hư hại; ' +
     '50% giữ lại con hiến tế; lần sau ở bậc này bảo đảm thành. Thành: con chính không mất gì, con hiến tế mất.';
@@ -94,9 +94,9 @@
   // --- Cắn nuốt ngự linh (theo luật Thôn phệ của game) ---
   var SO_HIEN_TE_NUOT = 2;
   var SO_THUC_AN_NUOT = 1;
-  var TI_LE_GIU_NGUYEN_LIEU = 0.5; // lò vật phẩm thất bại (nguyên liệu dưới PHAM_NO_MAT_HET): 50% chỉ mất linh thạch, giữ nguyên liệu
+  var TI_LE_GIU_NGUYEN_LIEU = 0.8; // lò vật phẩm thất bại (nguyên liệu dưới PHAM_NO_MAT_HET): 50% chỉ mất linh thạch, giữ nguyên liệu
   var PHAM_NO_MAT_HET = 5;         // 1.16.0: nguyên liệu Thiên phẩm trở lên nổ lò thì mất cả 3 món
-  var PITY_CAN = 2;                // 1.16.0: bại liền chừng này lần ở cùng phẩm thì lần sau chắc thành (lò vật phẩm)
+  var PITY_CAN = 1;                // 1.16.0: bại liền chừng này lần ở cùng phẩm thì lần sau chắc thành (lò vật phẩm)
   var TI_LE_PHI_GIA = 0.15;        // 1.17.0: phí lò vật phẩm = max(sàn BAC[pham].phi, 15% tổng giá 3 món) × định hướng (1.16.0: 30%)
   var DONG_TOI_DA = 4;          // số dòng tối đa của một con (game: 4)
   var DONG_BAC_GOP_TOI_DA = 3;  // gộp dòng cùng bậc chỉ lên tới bậc 3 (Thiên), như game
@@ -344,10 +344,10 @@
     (ids || []).forEach(function (id) { var it = content.items.get(id); var g = Number(it && it.gia) || 0; if (g > 0) t += g; });
     return t;
   }
-  // Phí 1 lò (dùng chung action + UI): max(sàn theo phẩm, 15% tổng giá) × định hướng.
+  // Phí 1 lò
   function phiLo(content, ids, pham, he, nl) {
     var san = BAC[pham] ? BAC[pham].phi : 0;
-    return Math.max(san, Math.round(TI_LE_PHI_GIA * tongGiaNl(content, ids))) * heSoDinhHuong(he, nl);
+    return san;
   }
   // Tỉ lệ mất nguyên liệu khi nổ lò.
   function tiLeMatNl(pham) { return pham >= PHAM_NO_MAT_HET ? 1 : 1 - TI_LE_GIU_NGUYEN_LIEU; }
@@ -486,7 +486,7 @@
     return { song: Math.min(0.05, 0.02 + t), luot: Math.min(0.05, 0.02 + t), phi: Math.min(0.05, 0.03 + t) };
   }
   // Mua thêm lượt: 200 / 400 / 800 linh thạch, tối đa 3 lượt mỗi năm.
-  var MUA_LUOT_GOC = 200, MUA_LUOT_TOI_DA = 3;
+  var MUA_LUOT_GOC = 10, MUA_LUOT_TOI_DA = 30;
   function giaMuaLuot(soDaMua) { return MUA_LUOT_GOC * Math.pow(2, soDaMua); }
   function soDaMuaNam(d, nam) { return d && d.muaLuot && d.muaLuot.nam === Math.floor(nam) ? Number(d.muaLuot.so) || 0 : 0; }
   // Định hướng hệ: phí ×2.
@@ -4163,7 +4163,7 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '1.17.1';
+  var PHIEN_BAN = '1.17.2';
   var RELEASE_NOTES = [
     { ban: '1.17.0', muc: [
       'Dung hợp ngự linh dễ hơn, theo luật nuôi thú mới của game (bản 0.3.3): tỉ lệ Phàm→Linh 100%, Linh→Dị 100%, Dị→Chân 95%, Chân→Thần 80%, Thần→Thánh 50% (cộng thưởng lò).',

@@ -3,10 +3,10 @@
 # dong-goi: thu-gon
 id: tro_ly_gon
 name: Trợ Lý Gọn
-version: 1.3.0
+version: 1.4.0
 api_version: 1
 author: Tai Nguyen Van
 description: |
-  Tự reroll tư chất, tự săn yêu, tự sự kiện, Dị bảo, và Đề xuất (đồ theo lưu phái, đường ngự linh).
+  Tự reroll tư chất, tự săn yêu, tự sự kiện, Dị bảo, và Đề xuất (mọi lưu phái theo linh căn, thể chất; đủ 6 loại ngự linh; đánh dấu tìm đồ).
 homepage: https://github.com/taivn-bean/van-kiep-tu-tien-mods
 script: main.js

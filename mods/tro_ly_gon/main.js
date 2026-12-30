@@ -2,7 +2,7 @@
  * Mod cho Vạn Kiếp Tu Tiên (apiVersion 1): cài file .zip ở Cấu hình → Mods.
  * Toàn bộ phép tính gọi lõi game qua window.tuTien.core (tên hàm gốc, không dò regex). */
 (function () { // bọc để Nạp lại nhiều lần không báo khai báo trùng
-var PHIEN_BAN = '1.3.0';
+var PHIEN_BAN = '1.4.0';
 (window.tuTienMods ??= []).push({
   id: 'tro_ly_gon',
   name: 'Trợ Lý Gọn',
@@ -113,6 +113,11 @@ var PHIEN_BAN = '1.3.0';
         '#vkx-win .vkx-lab { min-width:44px; font-weight:600; }',
         '#vkx-win .vkx-chips > div { flex-basis:100%; }',
         '#vkx-win .dx-tag .dx-diem { min-width:0; padding:0 2px; border:0; background:none; }',
+        '/* 1.4: nút đánh dấu tìm (cùng màu vàng viền món đang tìm của game) */',
+        '#vkx-win .dx-dau { flex:0 0 auto; margin:0; padding:0 3px; min-width:26px; min-height:22px; line-height:1; font-size:calc(12px * var(--co-chu, 1)); background:none; border:1px solid var(--vien-trong); border-radius:3px; cursor:pointer; filter:grayscale(1); opacity:.55; }',
+        '#vkx-win .dx-dau:hover { opacity:1; }',
+        '#vkx-win .dx-dau.on { filter:none; opacity:1; border-color:#e2a200; background:#f2bd2c40; box-shadow:0 0 4px #f0b414bf; }',
+        '#vkx-win .dx-dau-dem { color:#8a5a00; border-color:#e2a200; }',
         '/* công tắc một dòng */',
         '#vkx-win .vkx-sw { display:flex; align-items:center; gap:6px; margin:3px 0; min-height:24px; }',
         '#vkx-win .vkx-sw > input { flex:0 0 auto; margin:0; }',
@@ -1182,7 +1187,7 @@ var PHIEN_BAN = '1.3.0';
   const glastTab = (g) => (GLAST[g[0]] && g[2].includes(GLAST[g[0]])) ? GLAST[g[0]] : g[2][0];
   // 7.17.4-thu.22: mô tả ngắn từng mục (tiêu đề cột phải khi cửa sổ rộng + ô tìm mục). Mục mới nhớ thêm một dòng ở đây.
   const TAB_DESC = {
-    dxd: 'Hướng tu hợp thể chất + linh căn, kèm đồ nên lấy.', dxn: 'Nhánh ngự linh hợp bạn, ô và thức ăn sẵn có.',
+    dxd: 'Mọi hướng tu theo linh căn + thể chất, đồ nên lấy, đánh dấu tìm.', dxn: 'Đủ 6 loại ngự linh theo linh căn: công pháp, mầm, phụ liệu, thức ăn.',
     tq: 'Tình trạng, cảnh báo, độ mạnh và ngưỡng chỉ số của nhân vật', tkc: 'Công pháp, pháp khí trong Tàng Kinh Các: nên mua gì', bm: 'Pháp bảo bản mệnh: chăm, tế luyện, văn khắc',
     dp: 'Tỉ lệ đột phá, đan, chỗ bế quan, kế hoạch thọ nguyên', tr: 'Dự kiến trận đánh, thử đánh quái, Vực, khảo hạch', tcn: 'Mọi thể chất: tỉ lệ, đặc tính, khuôn kinh mạch, so với của bạn', lpk: 'Phái (đạo thống) của bạn, ảnh hưởng từng phái, khuyến cáo',
     tien: 'Cách kiếm linh thạch và đồ trong túi bán được', cho: 'Giá và hàng ở các chợ quanh nơi đang đứng', ld: 'Đan phương đã thuộc, nguyên liệu, lãi từng mẻ',
@@ -2070,7 +2075,8 @@ var PHIEN_BAN = '1.3.0';
 
 
   // ═════════════════════════ BẢN 2.5: Hướng build theo lưu phái (2.6: nối vào Kinh mạch) ═════════════════════════
-  const SCHOOLS = ['kiem', 'phat', 'the', 'ngu_thu', 'khoi_loi', 'ma', 'thi', 'doc', 'hop_hoan', 'quy'];
+  // Trợ Lý Gọn 1.4: thêm các phái game 0.3.6 (Nho, Huyết, Thích khách, Nhạc, Đan, Khí, Phù, Trận) theo nhãn món (content.schools[].loc.tag).
+  const SCHOOLS = ['kiem', 'phat', 'the', 'ngu_thu', 'khoi_loi', 'ma', 'thi', 'doc', 'hop_hoan', 'quy', 'nho', 'huyet', 'am_sat', 'am', 'dan', 'khi', 'phu', 'tran'];
   const NL2S = { thu: 'ngu_thu', khoi_loi: 'khoi_loi', trung: 'doc', thi: 'thi', hon: 'quy' };
   const schoolsOf = (it) => { const t = (it.tag || []).filter((x) => SCHOOLS.includes(x)); const nl = it.ngu_linh && NL2S[it.ngu_linh.loai]; if (nl && !t.includes(nl)) t.push(nl); if ((it.tag || []).includes('nghich') && !t.includes('ma')) t.push('ma'); return t; };
   // Phẩm → cảnh giới mà món còn đủ sức (code game: uy bị kẹp khi vượt quá cảnh giới (bậc phẩm)+1; hiệu ứng giảm nửa khi vượt 2, mất khi vượt 3)
@@ -2127,6 +2133,14 @@ var PHIEN_BAN = '1.3.0';
       'Công pháp khôi lỗi (Nhiếp Hạch Thuật…) mở ô; khôi lỗi hỏng có thể sửa, thu hồi không tốn lượt.',
       'Hợp với nghề Luyện bảo (thần thức, căn cốt) để tự làm vật liệu.',
       'Đồ nhãn Khôi Lỗi gồm tâm pháp, chiêu công và bảo vật (nhiều nhất hệ Kim, rồi Thổ); lực chiến chính vẫn nằm ở khôi lỗi.'] },
+    { k: 'nho', ten: 'Nho Tu', nhom: 'Chính đạo', he: ['moc', 'kim'], core: ['Đồ nhãn Nho: chiêu khống chế, nối chuỗi; hợp Kiếm, Nhạc, Phù tu, khắc Ma / Thi / Quỷ / Hợp Hoan.'] },
+    { k: 'am', ten: 'Nhạc Tu', nhom: 'Chính đạo', he: [], core: ['Đồ nhãn Nhạc (đàn, tiêu): khống chế và nối chuỗi; nhiều món vô sắc nên ít phụ thuộc linh căn. Hợp Phật tu, Nho tu.'] },
+    { k: 'dan', ten: 'Đan Tu', nhom: 'Chính đạo', he: ['moc', 'hoa'], core: ['Đồ nhãn Đan: lối đánh bền, hợp nghề Luyện đan. Thể chất hợp: {tc:the_chat.bach_thao}. Hợp Ngự thú sư.'] },
+    { k: 'khi', ten: 'Khí Tu', nhom: 'Chính đạo', he: ['kim', 'hoa'], core: ['Đồ nhãn Khí (luyện khí, pháp bảo): bạo phát và thủ; hợp nghề Luyện bảo, hợp Kiếm tu.'] },
+    { k: 'phu', ten: 'Phù Tu', nhom: 'Chính đạo', he: ['thuy', 'tho', 'hoa'], core: ['Đồ nhãn Phù: phù ném mạnh, hợp nghề Chế phù và Trận tu. Thể chất hợp: {tc:the_chat.spirit_rune}.'] },
+    { k: 'tran', ten: 'Trận Tu', nhom: 'Chính đạo', he: ['tho'], core: ['Đồ nhãn Trận: khống chế trước, bày nhiều trận. Thể chất hợp: {tc:the_chat.spirit_rune}. Hợp Kiếm tu, Phù tu.'] },
+    { k: 'am_sat', ten: 'Thích Khách', nhom: 'Trung lập', he: ['kim', 'am'], core: ['Đồ nhãn Ám sát: kết liễu, khống chế trước; không gắn chính / tà.'] },
+    { k: 'huyet', ten: 'Huyết Tu', nhom: 'Tà đạo', he: ['thuy'], core: ['Đồ nhãn Huyết: tà công, hợp Ma tu, khắc Phật / Nho. Luật tà đạo, ma niệm, ma khí giống Ma Tu.'] },
   ];
   for (const [h, ten] of [['kim', 'Kim Tu'], ['moc', 'Mộc Tu'], ['thuy', 'Thủy Tu'], ['hoa', 'Hỏa Tu'], ['tho', 'Thổ Tu'], ['bang', 'Băng Tu'], ['phong', 'Phong Tu'], ['loi', 'Lôi Tu'], ['am', 'Ám Tu']]) {
     BUILDS.push({ k: 'he_' + h, ten, nhom: 'Theo hệ', he: [h], elem: h, core: [
@@ -2186,6 +2200,24 @@ var PHIEN_BAN = '1.3.0';
   const BUILD_TC = { kiem: ['the_chat.kiem_cot'], the: ['the_chat.thiet_cot', 'the_chat.huyen_vu', 'the_chat.hoang_co'], thi: ['the_chat.am_hon'], quy: ['the_chat.am_hon', 'the_chat.cuu_u'],
     ma: ['the_chat.huyen_vu', 'the_chat.hoang_co'], doc: ['the_chat.van_doc', 'the_chat.huyen_vu', 'the_chat.hoang_co'], he_hoa: ['the_chat.liet_duong'], he_bang: ['the_chat.cuu_am'], he_am: ['the_chat.cuu_u'] };
   const BUILD_TC_TRANH = { ma: ['the_chat.liet_duong'], doc: ['the_chat.liet_duong'], hop_hoan: ['the_chat.liet_duong'], thi: ['the_chat.liet_duong'], quy: ['the_chat.liet_duong'] };
+  // Trợ Lý Gọn 1.4: bổ sung thể chất hợp / kỵ từ dữ liệu game đang chạy: theChat[].favored_by { schools, elements } → hướng; phan_phe > 1 → kỵ mọi hướng tà.
+  const SCH2B = { bang_phap: 'he_bang', hoa_phap: 'he_hoa', am_phap: 'he_am', loi_phap: 'he_loi', phong_phap: 'he_phong', water_magic: 'he_thuy', moc_phap: 'he_moc', kim_phap: 'he_kim', tho_phap: 'he_tho', ma_huyet: 'huyet' };
+  let TC_SYNC = null;
+  function tcBuildSync() {
+    let c; try { c = C(); } catch (e) { return; }
+    if (!c || TC_SYNC === c) return; TC_SYNC = c;
+    const them = (o, k, tc) => { (o[k] = o[k] || []); if (!o[k].includes(tc)) o[k].push(tc); };
+    try {
+      for (const [id, t] of Object.entries(tcMap())) {
+        if (!t || !String(id).startsWith('the_chat.')) continue;
+        const f = t.favored_by || {};
+        for (const s of f.schools || []) them(BUILD_TC, SCH2B[s] || s, id);
+        for (const h of f.elements || []) them(BUILD_TC, 'he_' + h, id);
+        const pp = t.dac_tinh && +t.dac_tinh.phan_phe;
+        if (pp > 1) for (const k of HB_TA) them(BUILD_TC_TRANH, k, id);
+      }
+    } catch (e) { console.warn('[vkx] tcBuildSync', e); }
+  }
   /* ═════ BẢN 6.14: PHƯƠNG ÁN HƯỚNG BUILD (đối chiếu content game v8.8) ═════ */
 
   function kmDemHuong(nv, Cc, b) { // số món thuộc hướng b: đang trên kinh mạch / trong túi (công pháp, pháp khí)
@@ -2203,7 +2235,7 @@ var PHIEN_BAN = '1.3.0';
 
 
   const HB_RATIO = { '55': ['5 : 5 (Chuẩn)', 0.5], '64': ['6 : 4 (Nghiêng Tâm Pháp)', 0.6], '46': ['4 : 6 (Nghiêng Chiến Pháp)', 0.4], '0': ['Không Ép Tỉ Lệ', null] };
-  const HB_TA = ['ma', 'doc', 'hop_hoan', 'thi', 'quy'];
+  const HB_TA = ['ma', 'doc', 'hop_hoan', 'thi', 'quy', 'huyet'];
   const hbCls = (it) => (it.loai === 'cong_phap' ? (it.chieu ? 'dau' : 'tam') : (it.chieu ? 'pk' : 'bv'));
   const hbCells = (it) => (it.hinh || []).reduce((a, r) => a + [...String(r)].filter((ch) => ch !== '.').length, 0);
   function hbTraits(it) {
@@ -2343,6 +2375,7 @@ var PHIEN_BAN = '1.3.0';
   const advScore = (parts) => { const raw = parts.reduce((a, p) => a + p.pt, 0); return { raw, score: Math.max(0, Math.min(100, Math.round((raw + 20) / 70 * 100))) }; }; // 7.13.0-thu.20: thang mới (thể chất 25, đồ tối đa 15)
   // Danh sách hướng đã chấm, xếp cao → thấp. Có cache theo cảnh giới, linh căn, thể chất, đồ trong túi và tông.
   function advRank(nv, dao) {
+    tcBuildSync();
     const key = JSON.stringify([nv.canhGioi, nv.tieuCanhGioi, nv.linhCan, nv.theChat, Object.keys(nv.tuiDo || {}).filter((id) => nv.tuiDo[id] > 0).sort(), (nv.kinhMach.manh || []).map((m) => m.item).sort(), dao, BUILDS.length, S.dir]);
     if (ADV.key === key && ADV.res) return ADV.res;
     const R = Math.max(0, Math.min(5, nv.canhGioi || 0)), lc = ((nv.linhCan && nv.linhCan.he) || []).filter((h) => HE9.includes(h));
@@ -2369,6 +2402,17 @@ var PHIEN_BAN = '1.3.0';
     liet_duong: 'Tu luyện +20%, uy lực chiêu Hỏa +25%, kháng hỏa, nhưng tà công phản phệ ×1,5: <b>hướng hệ Hỏa chính đạo</b>, tránh Ma Tu, Độc Cổ, Hợp Hoan, Luyện Thi, Quỷ Tu.',
     van_doc: 'Độc gây mạnh thêm 30%, thêm một tầng độc, độc phát tác hồi khí huyết, kháng độc, nhưng đan hồi yếu 30%: <b>Độc Cổ Tu</b>, đánh bền bằng độc thay vì đan.',
     cuu_u: '30% ô bị ép sang Ám, uy lực chiêu Ám +25%, đoạt sinh; thân mang hệ Ám nên chịu Lôi / Hỏa đặc khắc: <b>hướng hệ Ám</b> hoặc <b>Quỷ Tu</b>, cẩn thận địch Lôi / Hỏa.',
+    // Trợ Lý Gọn 1.4: thể chất mới của game 0.3.6 (số lấy từ dac_tinh / favored_by)
+    thu_tam: 'Nuôi thú, dưỡng trùng tốn ít ngự lực hơn 20%, con bị đánh thì đòn kế của bạn nặng hơn: <b>Ngự Thú</b> hoặc <b>Cổ trùng</b>.',
+    tu_loi: 'Uy lực chiêu Lôi +25%, tu luyện +15%, khí huyết +10%, nhưng tà công phản phệ ×1,25: <b>hướng hệ Lôi chính đạo</b>, tránh tà công.',
+    thanh_phong: 'Uy lực chiêu Phong +30%, tu luyện +20%, khí huyết +25%, kinh lộ tối đa 6: <b>hướng hệ Phong</b>, xếp chuỗi dài.',
+    nhuoc_thuy: 'Uy lực chiêu Thủy +18%, khí huyết +25%, kháng hỏa, đan trong trận +15%: <b>hướng hệ Thủy</b>, đánh bền.',
+    truong_sinh: 'Uy lực chiêu Mộc +20%, khí huyết +30%, kháng độc, đan lâu nhạt, tu luyện −10%: <b>hướng hệ Mộc</b>, đánh bền.',
+    canh_kim: 'Uy lực chiêu Kim +30%, hộ thể +8%, thêm điểm Luyện bảo: <b>hướng hệ Kim</b> (hợp cả Kiếm Tu, Khôi Lỗi).',
+    hau_tho: 'Uy lực chiêu Thổ +15%, khí huyết +25%, hộ thể: <b>hướng hệ Thổ</b> hoặc <b>Thể Tu</b> thiên thủ.',
+    phat_cot: 'Khí huyết +25%, kháng hiệu ứng 15%, uy lực Kim / Thổ +15%, tu luyện −10%: <b>Phật Tu</b>.',
+    benh_the: 'Khí huyết −25%, tu luyện −10%, thọ −30% (chỉ có ở thử thách): chọn hướng theo linh căn, ưu tiên đồ tăng khí huyết, thọ.',
+    spirit_rune: 'Bày thêm 1 trận, trận nhãn bền hơn, phù mạnh hơn, phù đầu tiên miễn phí: <b>Phù Tu</b> hoặc <b>Trận Tu</b>.',
   };
   // ═════ BẢN 7.17.4-thu.13: LỘ TRÌNH THEO CẢNH GIỚI (kế hoạch ghi-chu/ke-hoach/lo-trinh-canh-gioi.md) ═════
   // Từ cảnh giới hiện tại tới cảnh giới đích: mỗi cảnh giới xếp một bộ kinh mạch (kmSolve, xuất phát từ bộ cảnh giới trước) trên nhân vật giả định
@@ -5493,22 +5537,49 @@ var PHIEN_BAN = '1.3.0';
   const lpKey = (id) => { const f = lpCore('world/school', 'schoolKey'); return typeof f === 'function' ? f(id) : String(id).replace(/^school\./, ''); };
   // ═══════════════ ĐỀ XUẤT (Trợ Lý Gọn) ═══════════════
   // Dựa trên bộ chấm sẵn có: advRank (linh căn + thể chất + đồ đang có + tông môn) và hbSelect (đồ hợp hướng ở một cảnh giới).
-  const DX = { R: null, mo: {} };
+  const DX = { R: null, mo: {}, lazy: [], dau: new Set() };
   const DX_LOAI = [['tam', 'Tâm pháp'], ['dau', 'Đấu pháp'], ['pk', 'Pháp khí'], ['bv', 'Bảo vật']];
-  const DX_NL = { ngu_thu: ['thu', 'linh_thu'], khoi_loi: ['khoi_loi'], doc: ['trung'], thi: ['thi'], quy: ['hon'] };
-  const DX_NL_IC = { ngu_thu: '🐺', khoi_loi: '🤖', doc: '🐛', thi: '🧟', quy: '👻' };
+  const DX_N = 6;   // Trợ Lý Gọn 1.4: số món mỗi nhóm
+  // Trợ Lý Gọn 1.4: hướng có ngự linh nằm riêng ở tab Ngự; tab Phái chỉ còn hướng theo linh căn / thể chất.
+  const DX_NGU_K = ['ngu_thu', 'khoi_loi', 'doc', 'thi', 'quy'];
+  // Đủ 6 loại ngự linh của game (FAMILIAR_KINDS): [loại, tên, icon, hướng dùng để chấm điểm, nhãn "mầm" (trứng / đồ phổ / thân...)]
+  const DX_NGU6 = [
+    ['linh_thu', 'Linh thú', '🐾', 'ngu_thu', 'Trứng'], ['thu', 'Ngự thú', '🐺', 'ngu_thu', 'Trứng'], ['trung', 'Cổ trùng', '🐛', 'doc', 'Ấu trùng'],
+    ['khoi_loi', 'Khôi lỗi', '🤖', 'khoi_loi', 'Đồ phổ'], ['thi', 'Thi khôi', '🧟', 'thi', 'Thi thân'], ['hon', 'Quỷ hồn', '👻', 'quy', 'Hồn phiên'],
+  ];
   const dxPham = (p) => (p === 8 ? 'Nghịch' : (PHAM_TEN[(p || 1) - 1] || '?'));
   const dxTag = (txt, cls) => `<span class="dx-tag ${cls || ''}">${esc(txt)}</span>`;
   // Trợ Lý Gọn 1.2: ô điểm tô theo mức (≥ 80 xanh ngọc, 50–79 vàng kim, < 50 cam đỏ); t = title (công thức)
   const dxDiem = (n, t) => `<span class="dx-diem ${n >= 80 ? 'cao' : n >= 50 ? 'vua' : 'thap'}" style="--d:${Math.max(0, Math.min(100, n))}%"${t ? ` title="${esc(t)}"` : ''}>${n}</span>`;
+  // ── Trợ Lý Gọn 1.4: Đánh dấu tìm (game 0.3.6c): tuTien.game.toggleWanted(id), danh sách ở run.wantedItems, tối đa 30 món / kiếp.
+  const DAU_MAX = 30;
+  const dauDs = () => { try { const w = G().state.run.wantedItems; return Array.isArray(w) ? w : []; } catch (e) { return []; } };
+  const dauCo = () => { try { return typeof G().toggleWanted === 'function'; } catch (e) { return false; } };
+  const dauDem = () => (dauCo() ? `<span class="dx-tag dx-dau-dem" data-dau-dem title="Món đang tìm: gặp ở tiệm, đấu giá, chiến lợi phẩm thì game nổi viền vàng">🔍 ${dauDs().length}/${DAU_MAX}</span>` : '');
+  function dauVe() {
+    const s = new Set(dauDs()); DX.dau = s;
+    body.querySelectorAll('[data-dau]').forEach((b) => { const on = s.has(b.dataset.dau); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.title = on ? 'Đang tìm · bấm để bỏ dấu' : 'Đánh dấu tìm'; });
+    body.querySelectorAll('[data-dau-dem]').forEach((e) => { e.textContent = '🔍 ' + s.size + '/' + DAU_MAX; });
+  }
+  function dauBam(id) {
+    if (!dauCo()) { UI.notify('Bản game này chưa có Đánh dấu tìm.'); return; }
+    const ds = dauDs(), co = ds.includes(id);
+    if (!co && ds.length >= DAU_MAX) { UI.notify('Đã đánh dấu đủ ' + DAU_MAX + ' món, bỏ bớt rồi đánh tiếp.'); return; }
+    try { G().toggleWanted(id); } catch (e) { UI.notify('Không đánh dấu được: ' + ((e && e.message) || e)); return; }
+    dauVe();
+    try { const it = C().items.get(id); UI.notify((co ? 'Bỏ dấu: ' : '🔍 Đang tìm: ') + tcWord((it && it.ten) || id), 1600); } catch (e) { /* bỏ qua */ }
+  }
   // Một món: dòng có ảnh (kit.itemIcon của game); bấm để mở / đóng thẻ vật phẩm của game (kit.itemCard: mô tả, chỉ số, chiêu).
+  // 1.4: nút 🔍 đánh dấu tìm (ẩn khi đã có trong túi).
   function dxMon(it, nv, them) {
-    const co = (nv.tuiDo[it.id] || 0) > 0, p = it.pham_cap || 1;
+    const co = (nv.tuiDo[it.id] || 0) > 0, p = it.pham_cap || 1, on = DX.dau.has(it.id);
     const gia = co ? '<span class="vk-ok">✓</span>' : shopable(it) ? `<span class="dx-gia">${esc(String(Math.round(it.gia)))}</span>` : '<span class="dx-gia">—</span>';
+    const dau = co || !dauCo() ? '' : `<button type="button" class="dx-dau${on ? ' on' : ''}" data-dau="${esc(it.id)}" aria-pressed="${on}" title="${on ? 'Đang tìm · bấm để bỏ dấu' : 'Đánh dấu tìm'}">🔍</button>`;
     // Trợ Lý Gọn 1.2: bỏ chip chữ phẩm; phẩm thể hiện bằng màu tên + viền ô ảnh (title giữ tên phẩm)
     return `<details class="dx-mon-k"><summary class="dx-mon${co ? ' co' : ''}" title="Phẩm ${esc(dxPham(p))}${co ? ' · đã có' : shopable(it) ? ' · giá tiệm' : ''}"><span class="dx-ic" data-dx-ic="${esc(it.id)}" style="border-color:var(--pham-${p})"></span>`
-      + `<span class="bnv-pham pham-${p} dx-ten">${esc(tcWord(it.ten))}</span>${them || ''}${gia}</summary><div class="dx-the" data-dx-the="${esc(it.id)}"></div></details>`;
+      + `<span class="bnv-pham pham-${p} dx-ten">${esc(tcWord(it.ten))}</span>${them || ''}${gia}${dau}</summary><div class="dx-the" data-dx-the="${esc(it.id)}"></div></details>`;
   }
+  const dxNhom = (ten, ds, nv, them, title) => (ds.length ? `<div class="dx-nhom"><b${title ? ` title="${esc(title)}"` : ''}>${esc(ten)}</b>${ds.map((x) => dxMon(x.it || x, nv, them ? them(x) : '')).join('')}</div>` : '');
   // Thành phần kit của game gắn vào trang: dọn khi vẽ lại thẻ để không rò.
   const DX_KIT = [];
   function dxDon() { while (DX_KIT.length) { const x = DX_KIT.pop(); try { if (x && typeof x.destroy === 'function') x.destroy(); } catch (e) { /* bỏ qua */ } } }
@@ -5525,15 +5596,40 @@ var PHIEN_BAN = '1.3.0';
       + (ch && ch.ten ? `<div class="vk-row"><span>Chiêu</span><b>${esc(tcWord(ch.ten))}</b></div>` : '')
       + (it.ngu_linh && it.ngu_linh.o ? `<div class="vk-row"><span>Ô ngự linh</span><b>+${it.ngu_linh.o}</b></div>` : '');
   }
-  function dxGanKit() {
-    body.querySelectorAll('[data-dx-ic]').forEach((o) => { const el = dxKit('itemIcon', o.dataset.dxIc); if (el) o.appendChild(el); else o.remove(); });
-    body.querySelectorAll('details.dx-mon-k').forEach((d) => d.addEventListener('toggle', () => {
+  // 1.4: gắn ảnh + thẻ cho phần vừa dựng (root); phần đã gắn thì bỏ qua (thẻ hướng dựng ruột khi mở lần đầu).
+  function dxGanKit(root) {
+    root = root || body;
+    root.querySelectorAll('[data-dx-ic]').forEach((o) => { const id = o.dataset.dxIc; o.removeAttribute('data-dx-ic'); const el = dxKit('itemIcon', id); if (el) o.appendChild(el); else o.remove(); });
+    root.querySelectorAll('details.dx-mon-k:not([data-g])').forEach((d) => { d.dataset.g = '1'; d.addEventListener('toggle', () => {
       const h = d.querySelector('[data-dx-the]'); if (!d.open || !h || h.dataset.xong) return;
       h.dataset.xong = '1';
       const el = dxKit('itemCard', h.dataset.dxThe); if (el) h.appendChild(el); else h.innerHTML = dxTheTxt(h.dataset.dxThe);
-    }));
+    }); });
   }
-  // Công pháp / pháp khí của một nhánh ngự linh, hợp hệ linh căn và cảnh giới (đến cảnh giới kế).
+  // 1.4: thẻ hướng thu gọn; ruột (danh sách món) chỉ dựng khi mở lần đầu để tab nhẹ dù hiện đủ mọi hướng. Nhớ đóng / mở theo key.
+  function dxThe(key, moDef, head, fill) {
+    const mo = DX.mo[key] !== undefined ? DX.mo[key] : moDef, i = DX.lazy.push(fill) - 1;
+    return `<details class="vk-card dx-huong" data-mo="${esc(key)}" data-lz="${i}"${mo ? ' open' : ''}><summary>${head}</summary><div class="dx-ruot"></div></details>`;
+  }
+  function dxGan() {
+    body.querySelectorAll('details[data-lz]').forEach((el) => {
+      const lam = () => {
+        if (!el.open || el.dataset.xong) return; el.dataset.xong = '1';
+        const r = el.querySelector('.dx-ruot'); let h = '';
+        try { h = DX.lazy[+el.dataset.lz](); } catch (e) { h = errBox(e); }
+        r.innerHTML = h; dxGanKit(r);
+      };
+      el.addEventListener('toggle', () => { DX.mo[el.dataset.mo] = el.open; lam(); });
+      lam();
+    });
+    dxGanKit(body);
+  }
+  function dxClick(ev) {
+    const t = ev.target; if (!t || !t.closest) return;
+    const d = t.closest('[data-dau]'); if (d) { ev.preventDefault(); ev.stopPropagation(); dauBam(d.dataset.dau); return; }
+    const bt = t.closest('[data-dxr]'); if (bt) { DX.R = +bt.dataset.dxr; render(); }
+  }
+  // Công pháp / pháp khí của một loại ngự linh, hợp hệ linh căn và cảnh giới (đến cảnh giới kế).
   // Chấm bằng hbVal (sức của món ở cảnh giới đó) × hệ số hệ: hợp linh căn ×2,2, vô sắc ×1, hệ khác ×0,6; món mở ô ×1,3; món của cảnh giới kế ×0,6. Bỏ món hệ khắc linh căn (kmHeOK).
   function dxNguMon(kinds, nv, R) {
     const lc = linhCanHe(nv), F = { R, st: nv.tieuCanhGioi || 0, phMin: 1, phMax: 8, he: '', vo: true, dt: '', src: 'game', assume: true };
@@ -5553,81 +5649,104 @@ var PHIEN_BAN = '1.3.0';
     }
     out.sort((a, b) => b.v - a.v);
     const tags = (x) => x.hop.map((h) => dxTag(heTen(h), 'tot')).join('') + (x.it.ngu_linh.o ? dxTag('+' + x.it.ngu_linh.o + ' ô', 'do') : '') + (x.ke ? dxTag('CG kế') : '');
-    return { cp: out.filter((x) => x.it.loai === 'cong_phap').slice(0, 4), pk: out.filter((x) => x.it.loai === 'phap_khi').slice(0, 4), tags };
+    return { cp: out.filter((x) => x.it.loai === 'cong_phap').slice(0, DX_N), pk: out.filter((x) => x.it.loai === 'phap_khi').slice(0, DX_N), tags };
   }
-  function dxNen(nv, them) {   // Trợ Lý Gọn 1.2: lời khuyên thể chất (TC_TU_VAN) vào nút ⓘ cạnh nhãn thể chất; them = phần đuôi hàng (vd ⓘ công thức điểm)
-    const lc = linhCanHe(nv), tc = String(nv.theChat || 'the_chat.pham_the'), tv = TC_TU_VAN[tc.replace('the_chat.', '')];
+  // 1.4: đồ nuôi một loại ngự linh, đọc thẳng dữ liệu game: mầm = món có khuon trỏ tới quái thu phục được loại này (trứng, ấu trùng, đồ phổ, thi thân, hồn phiên);
+  // phụ liệu = lieu_phu của các nghi thức (content.rituals) cùng loại; bộ phận khôi lỗi = loai puppet_part; thức ăn = cho_an.loai.
+  function dxNguDo(kind) {
+    return nhoC('dxNguDo|' + kind, (Cc) => {
+      const all = [...Cc.items.values()].filter((it) => !it.theo_kiep);
+      const loaiCua = (id) => { const e = id && Cc.enemies && Cc.enemies.get(id), l = e && e.ngu_linh && e.ngu_linh.loai; return [].concat(l || []); };
+      const rit = [...((Cc.rituals && typeof Cc.rituals.values === 'function') ? Cc.rituals.values() : [])].filter((r) => r && r.loai === kind);
+      return {
+        mam: all.filter((it) => it.khuon && loaiCua(it.khuon).includes(kind)),
+        phu: [...new Set(rit.flatMap((r) => r.lieu_phu || []))].map((id) => Cc.items.get(id)).filter(Boolean),
+        bp: kind === 'khoi_loi' ? all.filter((it) => it.loai === 'puppet_part') : [],
+        an: all.filter((it) => it.cho_an && [].concat(it.cho_an.loai || []).includes(kind)),
+        rit: rit.map((r) => r.ten).filter(Boolean),
+      };
+    });
+  }
+  // Chọn món tới cảnh giới kế: món dùng được ngay trước, rồi phẩm cao, giá cao.
+  const dxChon = (ds, R) => ds.filter((it) => (it.canh_gioi ?? 0) <= R + 1)
+    .sort((p, q) => (((p.canh_gioi ?? 0) > R) - ((q.canh_gioi ?? 0) > R)) || ((q.pham_cap || 1) - (p.pham_cap || 1)) || ((q.gia || 0) - (p.gia || 0))).slice(0, DX_N);
+  function dxNen(nv, them) {   // Trợ Lý Gọn 1.2: lời khuyên thể chất (TC_TU_VAN, thiếu thì lấy mô tả game) vào nút ⓘ cạnh nhãn thể chất; them = phần đuôi hàng
+    const lc = linhCanHe(nv), tc = String(nv.theChat || 'the_chat.pham_the');
+    let tv = TC_TU_VAN[tc.replace('the_chat.', '')]; if (!tv) { try { tv = (tcMap()[tc] || {}).mo_ta || ''; } catch (e) { tv = ''; } }
     return `<div class="vk-card dx-nen"><div class="dx-hang">${dxTag(realmName(nv.canhGioi || 0))}${dxTag(tcTen(tc), 'do')}${tv ? tip(String(tv).replace(/<[^>]+>/g, '')) : ''}${(lc.length ? lc : ['vo_sac']).map((h) => dxTag(heTen(h), 'he he-' + h)).join('')}${them || ''}</div></div>`;
   }
   function tabDeXuat() {
-    dxDon();
+    dxDon(); DX.lazy = []; DX.dau = new Set(dauDs());
     const nv = nvNow(), R0 = Math.max(0, Math.min(5, nv.canhGioi || 0));
     if (DX.R == null || DX.R < R0 || DX.R > Math.min(5, R0 + 1)) DX.R = R0;
     const R = DX.R;
     let res; try { res = advRank(nv, advDao().dao); } catch (e) { body.innerHTML = errBox(e); return; }
-    const top = res.ok.slice(0, 3), F0 = { R, st: R === R0 ? (nv.tieuCanhGioi || 0) : 0, phMin: 1, phMax: 8, he: '', vo: true, dt: '', src: 'game', assume: true };
-    const the = top.map((x, i) => {
-      const b = x.b, ly = x.parts.filter((p) => p.pt > 0).sort((p, q) => q.pt - p.pt).slice(0, 2).map((p) => p.ten);
-      const tru = x.parts.filter((p) => p.pt < 0).sort((p, q) => p.pt - q.pt).slice(0, 1).map((p) => p.ten);
-      let sel = null; try { sel = hbSelect(b, R, Object.assign({}, F0, { heSet: b.mix ? b.elems : null, k: b.k }), nv); } catch (e) { console.error('[dx] hbSelect', e); }
-      const nhom = sel ? DX_LOAI.map(([k, ten]) => {
-        const ds = sel.by[k].slice().sort((p, q) => q.val - p.val).slice(0, 4);
-        return ds.length ? `<div class="dx-nhom"><b>${ten}</b>${ds.map((y) => dxMon(y.it, nv)).join('')}</div>` : '';
-      }).join('') : '<div class="vk-mu">Chưa lọc được đồ.</div>';
-      const moKey = b.k + '|' + R, mo = DX.mo[moKey] !== undefined ? DX.mo[moKey] : i === 0;
-      return `<details class="vk-card dx-huong" data-mo="${esc(moKey)}"${mo ? ' open' : ''}><summary><span class="dx-hang"><b>${i + 1}. ${esc(b.ten)}</b>${b.nhom === 'Tà đạo' ? dxTag('Tà', 'do') : ''}</span>${dxDiem(x.score)}</summary>`
-        + `<div class="dx-hang dx-ly">${ly.map((t) => dxTag('+ ' + t, 'tot')).join('')}${tru.map((t) => dxTag('− ' + t, 'xau')).join('')}</div>${nhom}</details>`;
+    const F0 = { R, st: R === R0 ? (nv.tieuCanhGioi || 0) : 0, phMin: 1, phMax: 8, he: '', vo: true, dt: '', src: 'game', assume: true };
+    // 1.4: đủ mọi hướng (trừ hướng ngự linh, ở tab Ngự); hướng điểm cao nhất mở sẵn, còn lại thu gọn. Hướng lệch đạo tông xếp cuối.
+    const ds = res.ok.concat(res.blocked).filter((x) => !DX_NGU_K.includes(x.b.k));
+    const the = ds.map((x, i) => {
+      const b = x.b;
+      const head = `<span class="dx-hang"><b>${i + 1}. ${esc(b.ten)}</b>${x.blocked ? dxTag('Lệch đạo tông', 'xau') : b.nhom === 'Tà đạo' ? dxTag('Tà', 'do') : ''}</span>${dxDiem(x.score)}`;
+      return dxThe(b.k + '|' + R, i === 0, head, () => {
+        const ly = x.parts.filter((p) => p.pt > 0).sort((p, q) => q.pt - p.pt).slice(0, 2).map((p) => p.ten);
+        const tru = x.parts.filter((p) => p.pt < 0).sort((p, q) => p.pt - q.pt).slice(0, 1).map((p) => p.ten);
+        let sel = null; try { sel = hbSelect(b, R, Object.assign({}, F0, { heSet: b.mix ? b.elems : null, k: b.k }), nv); } catch (e) { console.error('[dx] hbSelect', e); }
+        const nhom = sel ? DX_LOAI.map(([k, ten]) => dxNhom(ten, sel.by[k].slice().sort((p, q) => q.val - p.val).slice(0, DX_N), nv)).join('') : '';
+        return `<div class="dx-hang dx-ly">${ly.map((t) => dxTag('+ ' + t, 'tot')).join('')}${tru.map((t) => dxTag('− ' + t, 'xau')).join('')}</div>`
+          + (nhom || '<div class="vk-mu">Chưa có món hợp hướng này ở cảnh giới đang xem.</div>');
+      });
     }).join('');
-    const con = res.ok.slice(3).map((x) => `<span class="dx-tag" title="Hướng khác">${esc(x.b.ten)} ${dxDiem(x.score)}</span>`).join('');
-    body.innerHTML = dxNen(nv)
+    body.innerHTML = dxNen(nv, dauDem())
       + `<div class="dx-hang dx-cg"><span class="vk-mu">Đồ ở</span><button class="vk-btn sec${R === R0 ? ' on' : ''}" data-dxr="${R0}">${esc(realmName(R0))}</button>${R0 < 5 ? `<button class="vk-btn sec${R !== R0 ? ' on' : ''}" data-dxr="${R0 + 1}">${esc(realmName(R0 + 1))}</button>` : ''}</div>`
-      + (the || '<div class="vk-card">Chưa chấm được hướng nào.</div>')
-      + (con || res.blocked.length ? `<div class="vk-card">` + thuGon('Hướng khác', res.ok.slice(3).length + (res.blocked.length ? ' · ⚠ tà ' + res.blocked.length : ''),
-        (con ? `<div class="dx-hang dx-con">${con}</div>` : '')
-        + (res.blocked.length ? `<div class="dx-hang dx-con">${res.blocked.map((x) => `<span class="dx-tag do" title="Tà đạo: phải rời tông chính">⚠ ${esc(x.b.ten)} ${dxDiem(x.score)}</span>`).join('')}</div>` : '')) + '</div>' : '');
-    body.querySelectorAll('details[data-mo]').forEach((el) => el.addEventListener('toggle', () => { DX.mo[el.dataset.mo] = el.open; }));
-    dxGanKit();
-    body.onclick = (ev) => { const bt = ev.target.closest && ev.target.closest('[data-dxr]'); if (bt) { DX.R = +bt.dataset.dxr; render(); } };
+      + (the || '<div class="vk-card">Chưa chấm được hướng nào.</div>');
+    dxGan();
+    body.onclick = dxClick;
   }
   const DXN_CONG_THUC = 'Điểm = điểm hướng (linh căn, thể chất, đồ) + linh vật đang có + thể chất hợp / kỵ.';
-  const DXN_MON = 'Món: hợp hệ linh căn (nhãn xanh), mở ô, đến cảnh giới kế. Bấm món để xem thẻ.';
+  const DXN_MON = 'Món tới cảnh giới kế: công pháp, pháp khí hợp hệ linh căn (nhãn xanh), mầm, phụ liệu nghi thức, thức ăn. 🔍 = đánh dấu tìm.';
   function tabDeXuatNgu() {
-    dxDon();
+    dxDon(); DX.lazy = []; DX.dau = new Set(dauDs());
     const nv = nvNow(), Cc = C(), R = Math.max(0, Math.min(5, nv.canhGioi || 0)), tc = String(nv.theChat || '');
     let res; try { res = advRank(nv, advDao().dao); } catch (e) { body.innerHTML = errBox(e); return; }
-    const fams = Array.isArray(nv.familiars) ? nv.familiars : [], bag = nv.tuiDo || {};
-    const items = nhoC('dxNguItems', () => [...Cc.items.values()].filter((it) => it.ngu_linh || it.cho_an));
-    const rows = res.ok.concat(res.blocked).filter((x) => DX_NL[x.b.k]).map((x) => {
-      const k = x.b.k, kinds = DX_NL[k];
-      const con = fams.filter((f) => kinds.includes(f.kind)), aptMax = con.reduce((m, f) => Math.max(m, f.aptitude || 0), 0);
-      const hopTc = (BUILD_TC[k] || []).includes(tc), kyTc = (BUILD_TC_TRANH[k] || []).includes(tc);
-      const o = items.filter((it) => it.ngu_linh && kinds.includes(it.ngu_linh.loai) && it.ngu_linh.o && (it.canh_gioi ?? 0) <= R + 1)
-        .sort((p, q) => ((bag[q.id] || 0) > 0) - ((bag[p.id] || 0) > 0) || (q.ngu_linh.o - p.ngu_linh.o) || ((p.pham_cap || 1) - (q.pham_cap || 1)));
-      const an = items.filter((it) => it.cho_an && (it.cho_an.loai || []).some((l) => kinds.includes(l)) && (bag[it.id] || 0) > 0);
-      const diem = Math.max(0, Math.min(100, x.score + (hopTc ? 10 : 0) - (kyTc ? 15 : 0) + Math.min(15, con.length * 5) + (aptMax >= 4 ? 5 : 0) + (o.some((it) => (bag[it.id] || 0) > 0) ? 5 : 0) - (x.blocked ? 20 : 0)));
-      return { x, k, con, aptMax, hopTc, kyTc, o, an, diem };
-    }).sort((p, q) => q.diem - p.diem);
-    if (!rows.length) { body.innerHTML = dxNen(nv) + '<div class="vk-card">Không đọc được các hướng ngự linh.</div>'; return; }
+    const fams = Array.isArray(nv.familiars) ? nv.familiars : [], bag = nv.tuiDo || {}, lc = linhCanHe(nv);
+    const all = res.ok.concat(res.blocked), tcd = (() => { try { return tcMap()[tc] || {}; } catch (e) { return {}; } })();
+    const giam = (tcd.dac_tinh && tcd.dac_tinh.giam_ngu_luc) || {};
+    const rows = DX_NGU6.map(([kind, ten, ic, bk, mamTen]) => {
+      const x = all.find((y) => y.b.k === bk); if (!x) return null;
+      const con = fams.filter((f) => f.kind === kind), aptMax = con.reduce((m, f) => Math.max(m, f.aptitude || 0), 0);
+      const hopTc = (BUILD_TC[bk] || []).includes(tc) || giam[kind] > 0, kyTc = (BUILD_TC_TRANH[bk] || []).includes(tc);
+      const an = dxNguDo(kind).an.filter((it) => (bag[it.id] || 0) > 0);
+      const moO = Object.keys(bag).some((id) => { const it = (bag[id] || 0) > 0 && Cc.items.get(id); return !!(it && it.ngu_linh && it.ngu_linh.loai === kind && it.ngu_linh.o); });
+      const diem = Math.max(0, Math.min(100, x.score + (hopTc ? 10 : 0) - (kyTc ? 15 : 0) + Math.min(15, con.length * 5) + (aptMax >= 4 ? 5 : 0) + (moO ? 5 : 0) - (x.blocked ? 20 : 0)));
+      return { x, kind, ten, ic, bk, mamTen, con, hopTc, kyTc, an, diem };
+    }).filter(Boolean).sort((p, q) => q.diem - p.diem);
+    if (!rows.length) { body.innerHTML = dxNen(nv, dauDem()) + '<div class="vk-card">Không đọc được các hướng ngự linh.</div>'; return; }
     const tenCon = (f) => { const e = Cc.enemies && Cc.enemies.get(f.template); return tcWord((e && e.ten) || f.template || f.kind); };
     const the = rows.map((r, i) => {
-      const b = r.x.b, tags = [
-        r.hopTc ? dxTag('Thể chất hợp', 'tot') : '', r.kyTc ? dxTag('Thể chất kỵ', 'xau') : '',
-        (b.he || []).filter((h) => linhCanHe(nv).includes(h)).map((h) => dxTag('Linh căn ' + heTen(h), 'tot')).join(''),
-        r.x.blocked ? dxTag('Lệch đạo tông', 'xau') : b.nhom === 'Tà đạo' ? dxTag('Tà', 'do') : '',
-      ].join('');
-      const conTxt = r.con.length ? r.con.slice().sort((p, q) => (q.aptitude || 0) - (p.aptitude || 0)).slice(0, 4).map((f) => `<span class="apt-${f.aptitude || 1} dx-con-ten">${esc(tenCon(f))}</span>`).join(', ') + (r.con.length > 4 ? ' …' : '') : '<span class="vk-mu">chưa có</span>';
-      const mon = dxNguMon(DX_NL[r.k], nv, R), ve = (ds) => ds.map((x) => dxMon(x.it, nv, mon.tags(x))).join('');
-      return `<details class="vk-card dx-huong"${i === 0 ? ' open' : ''}><summary><span class="dx-hang"><b>${DX_NL_IC[r.k] || ''} ${esc(b.ten)}</b>${i === 0 ? dxTag('Nên theo', 'do') : ''}</span>${dxDiem(r.diem, DXN_CONG_THUC)}</summary>`
-        + `<div class="dx-hang dx-ly">${tags}</div>`
-        + `<div class="vk-row"><span>Linh vật (${r.con.length})</span><b>${conTxt}</b></div>`
-        + `<div class="vk-row" title="Số loại thức ăn hợp trong túi"><span>🍖 Thức ăn</span><b>${r.an.length ? r.an.length : '<span class="vk-mu">0</span>'}</b></div>`
-        + (mon.cp.length ? `<div class="dx-nhom"><b>Công pháp</b>${ve(mon.cp)}</div>` : '')
-        + (mon.pk.length ? `<div class="dx-nhom"><b>Pháp khí</b>${ve(mon.pk)}</div>` : '')
-        + (!mon.cp.length && !mon.pk.length ? '<div class="vk-mu">Chưa có món hợp linh căn ở cảnh giới này.</div>' : '') + '</details>';
+      const b = r.x.b;
+      const head = `<span class="dx-hang"><b>${r.ic} ${esc(r.ten)}</b>${i === 0 ? dxTag('Nên theo', 'do') : ''}${r.con.length ? dxTag('×' + r.con.length) : ''}</span>${dxDiem(r.diem, DXN_CONG_THUC)}`;
+      return dxThe('n|' + r.kind, i === 0, head, () => {
+        const tags = [
+          r.kind === 'linh_thu' ? dxTag('Ai cũng có 1 ô', 'tot') : '',
+          r.hopTc ? dxTag('Thể chất hợp', 'tot') : '', r.kyTc ? dxTag('Thể chất kỵ', 'xau') : '',
+          (b.he || []).filter((h) => lc.includes(h)).map((h) => dxTag('Linh căn ' + heTen(h), 'tot')).join(''),
+          r.x.blocked ? dxTag('Lệch đạo tông', 'xau') : b.nhom === 'Tà đạo' ? dxTag('Tà', 'do') : '',
+        ].join('');
+        const conTxt = r.con.length ? r.con.slice().sort((p, q) => (q.aptitude || 0) - (p.aptitude || 0)).slice(0, 4).map((f) => `<span class="apt-${f.aptitude || 1} dx-con-ten">${esc(tenCon(f))}</span>`).join(', ') + (r.con.length > 4 ? ' …' : '') : '<span class="vk-mu">chưa có</span>';
+        const mon = dxNguMon([r.kind], nv, R), d = dxNguDo(r.kind);
+        return (tags ? `<div class="dx-hang dx-ly">${tags}</div>` : '')
+          + `<div class="vk-row"><span>Linh vật (${r.con.length})</span><b>${conTxt}</b></div>`
+          + `<div class="vk-row" title="Số loại thức ăn hợp trong túi"><span>🍖 Thức ăn</span><b>${r.an.length ? r.an.length : '<span class="vk-mu">0</span>'}</b></div>`
+          + dxNhom('Công pháp', mon.cp, nv, mon.tags) + dxNhom('Pháp khí', mon.pk, nv, mon.tags)
+          + dxNhom(r.mamTen, dxChon(d.mam, R), nv)
+          + dxNhom('Phụ liệu' + (d.rit.length ? ' · ' + d.rit.join(', ') : ''), dxChon(d.phu, R), nv, null, 'Phụ liệu nghi thức: mỗi món thêm một lần cơ duyên tư chất')
+          + dxNhom('Bộ phận', dxChon(d.bp, R), nv)
+          + dxNhom('Thức ăn', dxChon(d.an, R), nv, null, 'Thức ăn hợp: phẩm phải ≥ giai của con + 1');
+      });
     }).join('');
-    body.innerHTML = dxNen(nv, tip(DXN_CONG_THUC + '\n' + DXN_MON)) + the;
-    dxGanKit();
-    body.onclick = null;
+    body.innerHTML = dxNen(nv, tip(DXN_CONG_THUC + '\n' + DXN_MON) + dauDem()) + the;
+    dxGan();
+    body.onclick = dxClick;
   }
 
   // ═══════════════ TRA CỨU BỘ MÓN (nhóm Tra Cứu) ═══════════════

@@ -1,9 +1,9 @@
 {
   "id": "van_tuong_dung_lo",
-  "version": "1.18.0",
-  "tep": "ban/van_tuong_dung_lo/1.18.0.js",
-  "kichThuoc": 324727,
-  "sha256": "3e7d001a31ea47fcb87125e2ad1ae71c3b64c08fb8e5f45c6d83f0f4f8cfc0a8",
-  "ky": "LPM6vvxQk4oMPvFeuWfjlYME5mg2w41P6seb9UvhZBKc3dWodK4TV/znE0G11inPF1y6BBE5fFfOLAlJ9wIE6g==",
-  "ngay": "2026-12-26"
+  "version": "2.0.0",
+  "tep": "ban/van_tuong_dung_lo/2.0.0.js",
+  "kichThuoc": 259205,
+  "sha256": "a23945aae755e120724d9b206a6bfbfdef10fdd91b3f3cb14a129490f16828be",
+  "ky": "d7LPDB1Y1BuGch2sSSYi7ByfO2E1JKasP6xWIPobudD7xYd0MxDN/HnsQ86G906UvZf/lVRiU7ZZlpcE/FmtyQ==",
+  "ngay": "2026-12-31"
 }

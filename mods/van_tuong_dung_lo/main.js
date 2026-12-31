@@ -1382,13 +1382,14 @@
     '.vtdl-loc>.mod-kit>*{width:100%}',
     '.vtdl-loc>.ui-search{flex:1 1 100%;width:100%;margin:0}',
     '.vtdl-loc>.vtdl-tab-o,.vtdl-loc>.vtdl-tab-loc{flex:1 1 100%;min-width:0}',
-    '.vtdl-tab-loc{display:flex;flex-wrap:nowrap;gap:4px;overflow-x:auto;overflow-y:hidden;padding-bottom:2px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}',
-    '.vtdl-tab-loc>*{flex:0 0 auto}.vtdl-tab-loc button{min-height:30px;white-space:nowrap;padding-left:8px;padding-right:8px}',
+    '.vtdl-tab-loc{display:grid;grid-template-columns:repeat(auto-fill,minmax(5.6em,1fr));gap:4px}',
+    '.vtdl-tab-loc>*{min-width:0;display:block}.vtdl-tab-loc>*>span{display:block;width:100%}.vtdl-tab-loc button{width:100%!important;min-width:0!important;max-width:100%;height:100%;min-height:30px;margin:0;white-space:normal;line-height:1.15;padding:3px 4px!important;font-size:.92em;overflow-wrap:anywhere}',
     '.vtdl-tab-cham{margin-right:3px;font-size:.8em}',
+    '.vtdl-tab-loc.vtdl-tab-rong{grid-template-columns:repeat(auto-fill,minmax(9.5em,1fr))}',
     '.vtdl-ta{color:color-mix(in srgb,var(--chu-do) 75%,transparent)}',
     '.vtdl-dh{display:flex;flex-direction:column;gap:4px;min-width:0}.vtdl-dh select,.vtdl-dh .mod-kit-select{flex:1 1 auto;min-width:0;max-width:100%}',
     '.vtdl-tab-o{display:flex;flex-direction:column;gap:4px}',
-    '.vtdl-hang-nhan{display:flex;align-items:center;gap:6px;min-width:0}.vtdl-hang-nhan>.hud-phu{flex:0 0 auto;min-width:2.6em}.vtdl-hang-nhan>.vtdl-tab-loc{flex:1 1 auto;min-width:0}',
+    '.vtdl-hang-nhan{display:flex;align-items:flex-start;gap:6px;min-width:0}.vtdl-hang-nhan>.hud-phu{flex:0 0 auto;min-width:2.6em;padding-top:7px}.vtdl-hang-nhan>.vtdl-tab-loc{flex:1 1 auto;min-width:0}',
     '.vtdl-tui{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:3px;padding:4px;border:1px solid var(--vien-hud);max-height:340px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;align-content:start;min-height:110px}',
     '.vtdl-o{position:relative;display:block;min-width:0}',
     '.vtdl-o.mo .ui-item-tile{opacity:.6;filter:grayscale(.5)}',
@@ -1611,7 +1612,7 @@
     return s;
   }
   // Hàng nút lọc dạng thẻ (1.18.0, thay select): ds = [{ value, label, tip, pham }]; bấm là đổi ngay.
-  // k(kind, props) tạo phần tử kit (người gọi tự hủy). Hàng cuộn ngang trên điện thoại, không xuống dòng.
+  // k(kind, props) tạo phần tử kit (người gọi tự hủy). 2.0.2: xếp lưới, tự xuống hàng, không phải cuộn ngang.
   function hangTab(doc, k, ds, cur, onChange) {
     var h = el(doc, 'div', 'vtdl-tab-loc');
     h.setAttribute('role', 'tablist');
@@ -2020,7 +2021,7 @@
   }
   // Các hàng định hướng (Hệ · Ngự · Phái · Bộ), cộng dồn: mỗi hàng chỉ hiện lựa chọn còn món khi giữ các hàng kia, kèm số món.
   // pham = phẩm NGUYÊN LIỆU (thành phẩm phẩm kế). k(kind, props) tạo phần tử kit (người gọi hủy). onDoi(): vẽ lại.
-  var BO_TOI_DA_NUT = 8;
+  var BO_TOI_DA_NUT = 40;   // 2.0.2: lưới tự xuống hàng nên dùng nút tới 40 bộ, nhiều hơn mới dùng select
   function veDinhHuong(doc, k, content, loai, pham, S, onDoi, nv, ids) {
     var w = el(doc, 'div', 'vtdl-dh');
     var dh = dhCua(S);
@@ -2067,6 +2068,8 @@
         var tipBo = function (x) { return x.n + ' món ra được ở lò này' + (x.b.bac.length ? ' · kích ' + x.b.bac.join('·') + ' món' : ''); };
         if (coB.length <= BO_TOI_DA_NUT) {
           hang('Bộ', coB.map(function (x) { return { value: x.b.id, label: x.b.ten + ' ' + nhanBo(x.b), tip: tipBo(x) }; }), 'bo', 'Mọi bộ');
+          var tb = w.lastChild && w.lastChild.querySelector('.vtdl-tab-loc');
+          if (tb) tb.classList.add('vtdl-tab-rong');
         } else {
           var hb = el(doc, 'div', 'vtdl-hang-nhan');
           hb.appendChild(el(doc, 'span', 'hud-phu', 'Bộ'));
@@ -3827,8 +3830,11 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '2.0.1';
+  var PHIEN_BAN = '2.0.2';
   var RELEASE_NOTES = [
+    { ban: '2.0.2', muc: [
+      'Các hàng nút chọn (loại, phẩm, hệ, phái, bộ...) xếp thành lưới tự xuống hàng, không phải cuộn ngang nữa.'
+    ] },
     { ban: '2.0.1', muc: [
       'Đồ hạng Thượng dùng như mọi hạng khác: Tự xếp, Hàng loạt, Liên hoàn đều lấy, không còn hỏi xác nhận (chỉ còn hỏi với Nghịch Thiên).'
     ] },

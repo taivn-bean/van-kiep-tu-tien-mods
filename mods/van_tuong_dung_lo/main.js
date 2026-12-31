@@ -592,8 +592,8 @@
     if (!nv || !nv.tuiDo) return ds;
     Object.keys(nv.tuiDo).forEach(function (id) {
       var it = content.items.get(id);
-      // Tự lấy nguyên liệu (Tự xếp, Hàng loạt, Liên hoàn) không đụng đồ hạng Thượng; tự bấm vẫn bỏ vào được.
-      if (laThuong(id) || !hopLeNguyenLieu(it, loai, pham)) return;
+      // 2.0.1: đồ hạng Thượng dùng như mọi hạng khác (Tự xếp, Hàng loạt, Liên hoàn đều lấy).
+      if (!hopLeNguyenLieu(it, loai, pham)) return;
       var r = soRanh(nv, id);
       if (r > 0) ds.push({ id: id, it: it, ranh: r });
     });
@@ -1683,7 +1683,7 @@
 
   // Hộp xác nhận dạng thẻ (kit.modal). mount(h, k): k(kind, props) tạo phần tử kit (tự hủy khi đóng).
   // Trả Promise<boolean>: true khi bấm nút chính (bên phải), false khi Hủy / đóng.
-  // 2.0.0: không còn rủi ro nên chỉ hỏi khi dùng đồ hạng Thượng / Nghịch Thiên (lò vật phẩm) hoặc hiến tế ngự linh; nơi gọi tự quyết.
+  // 2.0.0: không còn rủi ro nên chỉ hỏi khi dùng đồ Nghịch Thiên (lò vật phẩm) hoặc hiến tế ngự linh; nơi gọi tự quyết.
   var XN_MO = false;   // đang mở 1 hộp xác nhận: bấm đúp nút không mở hộp thứ 2
   function xacNhanThe(o) {
     if (XN_MO) return Promise.resolve(false);
@@ -2103,9 +2103,9 @@
       return nhoMeta.r;
     } catch (e) { return {}; }
   }
-  // Có món hạng Thượng / Nghịch Thiên trong danh sách id: cần hỏi trước khi bỏ lò.
+  // Có món Nghịch Thiên trong danh sách id: cần hỏi trước khi bỏ lò (2.0.1: hạng Thượng không hỏi nữa).
   function coDoQuy(content, ids) {
-    return ids.some(function (id) { return laThuong(id) || phamCua(content.items.get(id)) >= PHAM_MAX; });
+    return ids.some(function (id) { return phamCua(content.items.get(id)) >= PHAM_MAX; });
   }
   // Thẻ xác nhận dùng đồ quý cho lò vật phẩm.
   function xnDoQuy(w, k, doc, ids, raNode) {
@@ -2452,7 +2452,7 @@
     var g = {};
     Object.keys(nv.tuiDo || {}).forEach(function (id) {
       var it = content.items.get(id);
-      if (!it || laThuong(id) || lyDoCamVat(it)) return;
+      if (!it || lyDoCamVat(it)) return;
       var r = soRanh(nv, id);
       if (r <= 0) return;
       var key = it.loai + ':' + phamCua(it);
@@ -2467,7 +2467,7 @@
   // Chế độ Luyện liên hoàn (thẻ Vật → Liên hoàn).
   var GIAI_LIEN = 'Chọn loại, phẩm đầu và phẩm đích. Lò tự khai nối tiếp, ưu tiên phẩm cao nhất còn đủ ' + SO_NGUYEN_LIEU +
     ' vật; thành phẩm bậc dưới dùng tiếp cho bậc trên. Luôn thành, không tốn gì, vẫn có thiên tượng.' +
-    '\nDừng khi ra vật phẩm đích, hết nguyên liệu, hoặc đủ ' + TRAN_LO_MOI_LAN + ' lò một lần bấm. Dùng vật rẻ nhất trước, bỏ qua vật đã khóa / đang lắp / hạng Thượng.';
+    '\nDừng khi ra vật phẩm đích, hết nguyên liệu, hoặc đủ ' + TRAN_LO_MOI_LAN + ' lò một lần bấm. Dùng vật rẻ nhất trước, bỏ qua vật đã khóa / đang lắp.';
   function veLienHoan(c, goc, st) {
     var doc = c.doc, k = c.k, nv = st.run.nhanVat, content = TT.content, L = UI.loat;
     goc.appendChild(tieuDeI(doc, 'Luyện liên hoàn', GIAI_LIEN));
@@ -2475,7 +2475,7 @@
     var dem = {};
     Object.keys(nv.tuiDo || {}).forEach(function (id) {
       var it = content.items.get(id);
-      if (!it || laThuong(id) || lyDoCamVat(it) || phamCua(it) >= PHAM_MAX) return;
+      if (!it || lyDoCamVat(it) || phamCua(it) >= PHAM_MAX) return;
       var r = soRanh(nv, id);
       if (r <= 0) return;
       (dem[it.loai] = dem[it.loai] || {})[phamCua(it)] = ((dem[it.loai] || {})[phamCua(it)] || 0) + r;
@@ -2551,7 +2551,7 @@
     });
   }
 
-  var GIAI_LOAT = 'Chọn nhóm cùng loại, cùng phẩm. Lò tự lấy vật rẻ nhất (bỏ qua vật đã khóa, đang lắp, đang trang bị, hạng Thượng); mỗi lò ' +
+  var GIAI_LOAT = 'Chọn nhóm cùng loại, cùng phẩm. Lò tự lấy vật rẻ nhất (bỏ qua vật đã khóa, đang lắp, đang trang bị); mỗi lò ' +
     SO_NGUYEN_LIEU + ' vật, luôn thành, thiên tượng tung riêng. Tối đa ' + TRAN_LO_MOI_LAN + ' lò một lần bấm.';
   function mountLoat(host) {
     return khungTuVe(host, function (c) {
@@ -2632,7 +2632,7 @@
               MOD.ui.toast('Lò trục trặc, xem Nhật ký mod.');
             }
           };
-          // Nhóm Nghịch Thiên: hỏi trước (Hàng loạt không bao giờ lấy đồ hạng Thượng).
+          // Nhóm Nghịch Thiên: hỏi trước .
           if (chon.pham < PHAM_MAX) { chay(); return; }
           xacNhanThe({
             title: 'Khai ' + n + ' lò?', ok: 'Khai lò',
@@ -3827,8 +3827,11 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '2.0.0';
+  var PHIEN_BAN = '2.0.1';
   var RELEASE_NOTES = [
+    { ban: '2.0.1', muc: [
+      'Đồ hạng Thượng dùng như mọi hạng khác: Tự xếp, Hàng loạt, Liên hoàn đều lấy, không còn hỏi xác nhận (chỉ còn hỏi với Nghịch Thiên).'
+    ] },
     { ban: '2.0.0', muc: [
       'Lò luôn thành, không tốn linh thạch, không giới hạn lượt. Bỏ nổ lò, bảo đảm, mua lượt.',
       'Ghép được mọi vật, kể cả Nghịch Thiên và Bất diệt. 2 món Thần ra 1 món Nghịch Thiên; 2 món Nghịch Thiên ra 1 món Nghịch Thiên khác cùng loại.',
@@ -4017,7 +4020,7 @@
           'Hàng loạt áp định hướng cho mọi lò; Liên hoàn chỉ áp cho lò cuối ra phẩm đích (lò trung gian không lọc).',
           GIAI_THIEN_TUONG,
           'Hàng loạt: khai nhiều lò cùng nhóm, lò tự lấy vật rẻ nhất. Liên hoàn: chọn phẩm đầu và phẩm đích, lò tự khai nối tiếp. Tối đa ' + TRAN_LO_MOI_LAN + ' lò mỗi lần bấm.',
-          'Tự xếp, Hàng loạt, Liên hoàn không lấy đồ hạng Thượng (▲); muốn dùng thì tự bấm bỏ vào lò.',
+          'Đồ hạng Thượng (▲) dùng như mọi hạng khác: Tự xếp, Hàng loạt, Liên hoàn đều lấy, không hỏi xác nhận.',
           'Tinh luyện: ' + SO_TINH_LUYEN + ' món hạng Hạ cùng tên → 1 món hạng Trung, ' + Math.round(TI_LE_TINH_THUONG * 100) + '% ra hạng Thượng.'
         ]);
         muc('Sổ', [GIAI_SO]);

@@ -4093,8 +4093,11 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '2.2.0';
+  var PHIEN_BAN = '2.3.0';
   var RELEASE_NOTES = [
+    { ban: '2.3.0', muc: [
+      'Mua nhanh: ở cửa hàng, giữ Shift + chuột phải vào món đang bán để mua hết số mua được (theo tồn kho, tiền, giới hạn của tiệm), không hỏi lại.'
+    ] },
     { ban: '2.2.0', muc: [
       'Dung hợp không còn ra trùng: mỗi nhóm thành phẩm (loại, phẩm, định hướng) rút lần lượt hết mọi món rồi mới lặp lại, ở cả Đơn, Hàng loạt, Liên hoàn (Song phẩm cũng vậy).',
       'Nút Phái, Ngự linh và 4 nhóm Công dụng (Tấn công, Khống chế, Tạo khiên, Hồi máu) dùng đúng dấu lối của game; Hệ và phái theo hệ dùng ô màu hệ như bảng linh căn.'
@@ -4286,7 +4289,8 @@
           'Mọi thao tác luôn thành, không tốn linh thạch, không giới hạn lượt. Chỉ không khai lò được khi đang giao chiến.',
           'Chỉ hỏi xác nhận khi bỏ vào lò đồ hạng Thượng / Nghịch Thiên hoặc hiến tế ngự linh.',
           'Nút ☰ ở đầu lò: nhật ký kiếp này (' + NHAT_KY_TOI_DA + ' lần gần nhất). Thẻ Cập nhật: phiên bản, tự kiểm tra bản mới mỗi 30 phút.',
-          'Kết quả gắn với thiên cơ của kiếp: nạp lại save không đổi được.'
+          'Kết quả gắn với thiên cơ của kiếp: nạp lại save không đổi được.',
+          'Mua nhanh: ở cửa hàng, giữ Shift + chuột phải vào món đang bán để mua hết số mua được, không hỏi lại.'
         ]);
         muc('Vật phẩm', [
           SO_NGUYEN_LIEU + ' vật cùng loại, cùng phẩm (mọi vật, kể cả Nghịch Thiên, Bất diệt) → 1 vật ngẫu nhiên cùng loại, phẩm kế tiếp.',
@@ -4468,6 +4472,114 @@
     } catch (e) { MOD.log('Không theo dõi được thanh công cụ: ' + loiCua(e)); }
   }
 
+  /* ======================== Mua nhanh (Shift + chuột phải ở cửa hàng) ======================== */
+  // Ngoại lệ đã duyệt (2.3.0): chỉ NGHE contextmenu trên ô hàng của hộp thoại cửa hàng game, không chèn HTML,
+  // mua bằng hàm chính thức tuTien.game.shopBuy(index, qty) với qty tối đa game cho phép, không hỏi lại.
+  // Ô hàng (div.ui-item-tile) không có thuộc tính index: nối ô ↔ hàng bằng tên món (aria-label = item.ten),
+  // trùng tên thì lọc tiếp theo số tồn trên ô / trạng thái khóa; vẫn còn nhiều hàng khác nhau thì không mua.
+  var TEN_TIEN = { linh_thach: 'linh thạch', cong_hien: 'cống hiến' };
+  var daGanMuaNhanh = false, dangMuaNhanh = false;
+
+  function boMaChu(s) { return String(s == null ? '' : s).replace(/[-]/g, '').trim(); }
+
+  // Ô hàng trong thẻ Mua của hộp thoại cửa hàng (thẻ Mua luôn là thẻ đầu khi tiệm có hàng bán và không phải chợ đen).
+  function oHangMua(t) {
+    if (!t || !t.closest) return null;
+    var o = t.closest('.ui-item-tile');
+    if (!o || o.classList.contains('cho-ve') || !o.closest('.ui-trade-list')) return null;
+    var khung = o.closest('.ui-trade');
+    if (!khung) return null;
+    var the = khung.querySelectorAll('[role="tab"]');
+    if (the.length && the[0].getAttribute('aria-selected') !== 'true') return null;
+    return o;
+  }
+
+  function timHangTheoO(view, o) {
+    var ten = o.getAttribute('aria-label') || '';
+    var items = TT.content.items;
+    var ung = (view.offers || []).filter(function (f) { var it = items.get(f.itemId); return it && it.ten === ten; });
+    if (ung.length > 1) {
+      var sl = o.querySelector('.bnv-sl'), soO = sl ? Number(sl.textContent) || 1 : 1, khoa = o.classList.contains('is-locked');
+      var loc = ung.filter(function (f) { return (f.stock > 1 ? f.stock : 1) === soO && !!f.fake === khoa; });
+      if (loc.length) ung = loc;
+    }
+    if (ung.length > 1) {
+      var a = ung[0];
+      var giongNhau = ung.every(function (f) { return f.itemId === a.itemId && f.perBuy === a.perBuy && f.unitPrice === a.unitPrice && f.currency === a.currency && !!f.fake === !!a.fake && f.maxQty === a.maxQty; });
+      return giongNhau ? a : null;
+    }
+    return ung[0] || null;
+  }
+
+  function tongTui() {
+    var st = TT.state(), tui = st && st.run && st.run.nhanVat && st.run.nhanVat.tuiDo, n = 0;
+    if (tui) Object.keys(tui).forEach(function (k) { n += Number(tui[k]) || 0; });
+    return n;
+  }
+
+  function loiGame() {
+    try { var s = TT.game.state; return s && s.error ? boMaChu(s.error) : ''; } catch (e) { return ''; }
+  }
+
+  function muaNhanh(o) {
+    var view = TT.game.shopView();
+    if (!view || !view.hasOffers || TT.game.blackMarketView()) return false;
+    var f = timHangTheoO(view, o);
+    if (!f) { MOD.ui.toast('Không rõ món, chưa mua'); return true; }
+    var it = TT.content.items.get(f.itemId), ten = it ? it.ten : f.itemId;
+    if (f.fake) { MOD.ui.toast('Đồ giả, không mua'); return true; }
+    if (f.lockedReason && f.lockCode !== 'short_funds') { MOD.ui.toast(boMaChu(f.lockedReason) || 'Không mua được'); return true; }
+    var tien = f.currency || view.currency, tenTien = TEN_TIEN[tien] || tien;
+    var qty = Math.max(1, Math.floor(Number(f.maxQty) || 1));
+    // Trả bằng kho tông: không vượt mức rút không bị trách (game sẽ hỏi, mod không tự nhận phạt).
+    if (f.treasuryStones && view.treasury && view.treasury.penalty) {
+      qty = Math.min(qty, Math.floor((Number(view.treasury.free) || 0) / f.treasuryStones));
+      if (qty < 1) { MOD.ui.toast('Vượt mức rút kho tông'); return true; }
+    }
+    // Phòng hờ: tiền tự trả thì giảm qty (tìm nhị phân) tới khi đủ tiền.
+    if (!f.treasuryStones && typeof view.wallet === 'number' && TT.game.shopBuyQuote(f.index, qty) > view.wallet) {
+      var lo = 1, hi = qty;
+      while (lo < hi) { var mid = Math.ceil((lo + hi) / 2); if (TT.game.shopBuyQuote(f.index, mid) <= view.wallet) lo = mid; else hi = mid - 1; }
+      qty = lo;
+    }
+    var gia = TT.game.shopBuyQuote(f.index, qty);
+    if (!f.treasuryStones && typeof view.wallet === 'number' && gia > view.wallet) {
+      MOD.ui.toast('Thiếu ' + soDep(gia - view.wallet) + ' ' + tenTien);
+      return true;
+    }
+    var tuiTruoc = tongTui(), tienTruoc = view.wallet;
+    TT.game.shopBuy(f.index, qty);
+    var sau = TT.game.shopView(), tienSau = sau ? sau.wallet : tienTruoc;
+    if (tongTui() !== tuiTruoc || tienSau !== tienTruoc) {
+      MOD.ui.toast('Đã mua ' + soDep(qty * (f.perBuy || 1)) + ' × ' + ten + ' (−' + soDep(gia) + ' ' + tenTien + ')');
+    } else {
+      MOD.ui.toast(loiGame() || 'Tiệm không bán');
+    }
+    return true;
+  }
+
+  function ganMuaNhanh() {
+    if (daGanMuaNhanh) return;
+    daGanMuaNhanh = true;
+    try {
+      document.addEventListener('contextmenu', function (e) {
+        if (!e.shiftKey) return;
+        var o = oHangMua(e.target);
+        if (!o) return;
+        try {
+          if (document.querySelector('.hud-man-xac-nhan')) return;   // game đang hỏi xác nhận: để yên
+          if (dangMuaNhanh) { e.preventDefault(); e.stopPropagation(); return; }
+          dangMuaNhanh = true;
+          if (muaNhanh(o)) { e.preventDefault(); e.stopPropagation(); }
+        } catch (x) {
+          MOD.log('Mua nhanh lỗi: ' + loiCua(x));
+          e.preventDefault(); e.stopPropagation();
+          try { MOD.ui.toast('Mua nhanh lỗi'); } catch (x2) { /* bỏ qua */ }
+        } finally { dangMuaNhanh = false; }
+      }, true);
+    } catch (e) { MOD.log('Không gắn được mua nhanh: ' + loiCua(e)); }
+  }
+
   // Ô dock / thanh: số lần khai lò kiếp này (2.0.0 bỏ lượt).
   function chuoiLuot() {
     var st = trangThai();
@@ -4531,6 +4643,7 @@
     try { tuTien.subscribe(capNhat); } catch (e) { mod.log('Không theo dõi được trạng thái cho ô dock.'); }
     KT.nghe.push(capNhat);
     theoDoiThanhCongCu();
+    ganMuaNhanh();
     // Tải lại trang giữa kiếp: meta về bản lưu cũ, bản sao mới nằm trong dữ liệu kiếp. Gộp ngay một lần (cai_dat rỗng chỉ đồng bộ meta)
     // để kiếp có hết trước tick kế tiếp thì sổ / điểm vẫn đúng.
     setTimeout(function () {
@@ -4601,7 +4714,7 @@
     apiVersion: 1,
     // Hiện ở màn Mods khi cài dạng userscript (cài từ link / tệp thì lấy từ mod.yaml).
     author: 'Tai Nguyen Van',
-    description: 'Lò dung hợp vật phẩm (kể cả Nghịch Thiên) và ngự linh: luôn thành, phí 0, thiên tượng 10%, cắn nuốt, nâng dòng.',
+    description: 'Lò dung hợp vật phẩm (kể cả Nghịch Thiên) và ngự linh: luôn thành, phí 0, thiên tượng 10%, cắn nuốt, nâng dòng; Shift + chuột phải ở cửa hàng để mua hết.',
     url: 'https://github.com/taivn-bean/van-kiep-tu-tien-mods',
     boot: boot,
     ready: ready

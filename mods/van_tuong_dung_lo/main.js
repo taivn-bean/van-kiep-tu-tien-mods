@@ -766,6 +766,28 @@
     return '';
   }
 
+  /* ---- Vòng rút không lặp (2.2.0) ---- */
+  // d.vong = { khóa kho: { t: lần dùng gần nhất, r: [khoaSo món đã ra trong vòng] } }; giữ VONG_TOI_DA khóa gần dùng nhất (dữ liệu mod ≤ 256 KB).
+  var VONG_TOI_DA = 24;
+  function khoaVong(loai, phamRa, dh, boIds) {
+    var k = loai + ':' + phamRa + '|' + [dh.he, dh.nl, dh.cd, dh.phai, dh.bo].join(',');
+    if (boIds && boIds.length) k += '|' + boIds.map(function (x) { return khoaSo(idGoc(x)); }).sort().join(',');
+    return k;
+  }
+  function layVong(d, khoa) {
+    if (!d.vong || typeof d.vong !== 'object' || Array.isArray(d.vong)) d.vong = {};
+    d.vongT = (Number(d.vongT) || 0) + 1;
+    var v = d.vong[khoa];
+    if (!v || !Array.isArray(v.r)) v = d.vong[khoa] = { t: 0, r: [] };
+    v.t = d.vongT;
+    var ds = Object.keys(d.vong);
+    if (ds.length > VONG_TOI_DA) {
+      ds.sort(function (a, b) { return (Number(d.vong[b].t) || 0) - (Number(d.vong[a].t) || 0); });
+      ds.slice(VONG_TOI_DA).forEach(function (kk) { delete d.vong[kk]; });
+    }
+    return v;
+  }
+
   // Một lò vật phẩm (2.0.0: luôn thành, phí 0, không lượt). Kiểm tra rồi mới đổi dữ liệu. Trả kq hoặc { loi }.
   function luyenMotLo(env, ctx, d, ids, opt) {
     var run = env.run, nv = run.nhanVat;
@@ -802,14 +824,26 @@
 
     // Định hướng Bộ: ưu tiên món của bộ chưa có trong túi (so vật gốc); hết món thiếu thì rút trong cả bộ. Song phẩm cùng luật
     // (món vừa ra coi như đã có).
+    // 2.2.0: rút KHÔNG LẶP tới khi hết vòng (xáo bài) theo từng kho (loại × phẩm ra × định hướng), lưu trong kiếp (d.vong).
     var gocTui = dh.bo ? gocTrongTui(nv) : null;
+    var vong = layVong(d, khoaVong(loai, phamRa, dh, pham >= PHAM_MAX ? ids : null));
     var rut = function () {
       var nguon = kho;
       if (gocTui) {
         var thieu = kho.filter(function (x) { return !gocTui[x]; });
         if (thieu.length) nguon = thieu;
       }
-      var x = nguon[Math.min(nguon.length - 1, Math.floor(ctx.random() * nguon.length))];
+      var daRa = {};
+      vong.r.forEach(function (x) { daRa[x] = 1; });
+      var con = nguon.filter(function (x) { return !daRa[khoaSo(x)]; });
+      if (!con.length) {
+        // Hết vòng: vòng mới; món vừa ra cuối vòng trước không ra ngay đầu vòng mới (nếu kho còn món khác).
+        var cuoi = vong.r[vong.r.length - 1];
+        vong.r = vong.r.filter(function (x) { return !nguon.some(function (y) { return khoaSo(y) === x; }); });
+        con = nguon.length > 1 ? nguon.filter(function (x) { return khoaSo(x) !== cuoi; }) : nguon;
+      }
+      var x = con[Math.min(con.length - 1, Math.floor(ctx.random() * con.length))];
+      vong.r.push(khoaSo(x));
       if (gocTui) gocTui[x] = 1;
       return x;
     };
@@ -1432,7 +1466,11 @@
     // 2.1.0: hàng icon: ô nhỏ, nút chữ ("Mọi …") chiếm 2 ô; icon đang chọn nằm trên nền giấy tròn để vẫn thấy màu.
     '.vtdl-tab-loc.vtdl-tab-icon{grid-template-columns:repeat(auto-fill,minmax(2.6em,1fr))}.vtdl-tab-icon>:not(.vtdl-co-ic){grid-column:span 2}',
     '.vtdl-ic-nut button svg{color:var(--ic);width:1.25em;height:1.25em}.vtdl-ic-nut[data-chon] button svg{background:var(--giay);border-radius:50%;padding:2px;box-sizing:content-box}',
-    '.vtdl-he-nut button{color:var(--ic)!important;font-weight:700;font-size:1.05em!important;box-shadow:inset 0 -3px 0 var(--he-c)}.vtdl-he-nut[data-chon] button{color:var(--giay)!important}',
+    '.vtdl-nut-tv{display:block;min-width:0}.vtdl-nut-tv>button{width:100%;height:100%;min-height:30px;margin:0;padding:3px 4px;display:flex;align-items:center;justify-content:center;gap:3px}',
+    '.vtdl-dau{display:inline-flex;align-items:center;justify-content:center;line-height:1}.vtdl-dau .ui-seal-glyph{width:1.3em;height:1.3em;vertical-align:0}',
+    '.vtdl-nut-tv>button.nut-chinh .vtdl-dau{background:var(--giay);border-radius:50%;padding:2px}',
+    '.vtdl-he .ui-he-dot{width:.9em;height:.9em}.vtdl-co-ic .vtdl-he .ui-he-dot{width:1.2em;height:1.2em}.vtdl-nut-tv>button.nut-chinh .ui-he-dot{outline:2px solid var(--giay)}',
+    '.vtdl-tab-loc.vtdl-tab-vua{grid-template-columns:repeat(auto-fill,minmax(4.6em,1fr))}',
     '.vtdl-cham button::before{content:"\\25CF";color:var(--cham);margin-right:3px;font-size:.8em}.vtdl-cham.ta button::before{content:"\\25C6"}',
     '.vtdl-tab-loc.vtdl-tab-rong{grid-template-columns:repeat(auto-fill,minmax(9.5em,1fr))}',
     '.vtdl-dh{display:flex;flex-direction:column;gap:4px;min-width:0}.vtdl-dh select,.vtdl-dh .mod-kit-select{flex:1 1 auto;min-width:0;max-width:100%}',
@@ -1661,30 +1699,39 @@
   }
   // Hàng nút lọc dạng thẻ (1.18.0, thay select): ds = [{ value, label, tip, pham }]; bấm là đổi ngay.
   // k(kind, props) tạo phần tử kit (người gọi tự hủy). 2.0.2: xếp lưới, tự xuống hàng, không phải cuộn ngang.
-  // 2.1.0: o.icon ({ ten, mau } icon game / { han, he } chữ Hán hệ) → nút chỉ hiện icon màu, tên + số món nằm trong tip.
-  // Nút kit do game vẽ (React, không đồng bộ): KHÔNG sửa DOM bên trong; icon qua prop icon của kit.button, màu / chấm qua lớp +
-  // biến CSS trên phần tử bọc.
+  // 2.1.0: o.icon = { ten, mau } (icon game qua prop icon của kit.button; màu qua biến --ic trên phần tử bọc).
+  // 2.2.0: o.icon = { dau } (dấu lối của game) / { he } (ô màu hệ của game): nút tự vẽ bằng lớp nút của game, bọc trong kit.tip
+  // để có tip game (rê / nhấn giữ). Nút kit do game vẽ (React, không đồng bộ): KHÔNG sửa DOM bên trong nút kit.
   function hangTab(doc, k, ds, cur, onChange) {
     var h = el(doc, 'div', 'vtdl-tab-loc');
     h.setAttribute('role', 'tablist');
     ds.forEach(function (o) {
       var chon = String(o.value) === String(cur);
-      var ic = o.icon && (o.icon.han || coIconGame(o.icon.ten)) ? o.icon : null;
+      var bam = function () { if (!chon) onChange(o.value); };
+      var ic = o.icon || null;
+      if (ic && ic.ten && !coIconGame(ic.ten)) ic = null;
+      if (ic && ic.dau && !DAU_GAME[ic.dau]) ic = null;
       var tip = ic ? o.label + (o.tip ? ' · ' + o.tip : '') : o.tip;
-      var props = { text: ic ? (ic.han || '') : o.label, kind: chon ? 'chinh' : 'nho', tip: tip || undefined, onClick: function () { if (!chon) onChange(o.value); } };
-      if (ic && ic.ten) props.icon = ic.ten;
-      var b = k('button', props);
-      if (!b || !b.classList) { h.appendChild(b); return; }
-      if (chon) b.setAttribute('data-chon', '1');
-      if (ic) {
-        b.classList.add('vtdl-co-ic', ic.han ? 'vtdl-he-nut' : 'vtdl-ic-nut');
-        b.style.setProperty('--ic', ic.han ? mauHe(ic.he, 60) : ic.mau);
-        if (ic.han) b.style.setProperty('--he-c', 'var(--he-' + ic.he + ')');
-        b.setAttribute('aria-label', o.label);
-        h.classList.add('vtdl-tab-icon');
+      var b;
+      if (ic && (ic.dau || ic.he)) {
+        b = nutTuVe(doc, k, chon, tip, o.label, bam, ic.dau ? nodeDau(doc, ic.dau, ic.mau) : nodeHe(doc, ic.he, ic.chiO ? '' : o.label));
+        if (ic.dau || ic.chiO) { b.classList.add('vtdl-co-ic'); h.classList.add('vtdl-tab-icon'); }
+        else h.classList.add('vtdl-tab-vua');
+      } else {
+        var props = { text: ic ? '' : o.label, kind: chon ? 'chinh' : 'nho', tip: tip || undefined, onClick: bam };
+        if (ic) props.icon = ic.ten;
+        b = k('button', props);
+        if (!b || !b.classList) { h.appendChild(b); return; }
+        if (ic) {
+          b.classList.add('vtdl-co-ic', 'vtdl-ic-nut');
+          b.style.setProperty('--ic', ic.mau);
+          b.setAttribute('aria-label', o.label);
+          h.classList.add('vtdl-tab-icon');
+        }
       }
-      // ● màu phẩm; ◆ đỏ nhạt = phái tà đạo (vẽ bằng ::before của nút).
-      if (o.pham || o.ta) {
+      if (chon) b.setAttribute('data-chon', '1');
+      // ● màu phẩm; ◆ đỏ nhạt = phái tà đạo chưa có dấu (vẽ bằng ::before của nút).
+      if (o.pham || (o.ta && !(ic && ic.dau))) {
         b.classList.add('vtdl-cham');
         if (o.ta) b.classList.add('ta');
         b.style.setProperty('--cham', o.ta ? 'color-mix(in srgb,var(--chu-do) 75%,transparent)' : 'var(--pham-' + o.pham + ')');
@@ -1693,8 +1740,97 @@
     });
     return h;
   }
+  // Nút tự vẽ (lớp nút của game) trong kit.tip.
+  function nutTuVe(doc, k, chon, tip, ten, bam, noiDung) {
+    var w = null;
+    try { w = tip ? k('tip', { text: tip }) : null; } catch (e) { w = null; }
+    if (!w) w = el(doc, 'span');
+    w.classList.add('vtdl-nut-tv');
+    var b = doc.createElement('button');
+    b.type = 'button';
+    b.className = chon ? 'btn-act nut-chinh' : 'btn-act btn-flat btn-sm';
+    b.setAttribute('data-ui', chon ? 'button_primary' : 'button');
+    b.setAttribute('aria-label', ten);
+    b.setAttribute('aria-pressed', chon ? 'true' : 'false');
+    if (!w.classList.contains('mod-kit')) b.title = tip || ten;
+    if (noiDung) b.appendChild(noiDung);
+    b.addEventListener('click', bam);
+    w.appendChild(b);
+    return w;
+  }
+  /* ---- Dấu lối của game (2.2.0) ----
+   * Chép từ game 0.3.6h (hud/ui/sealGlyphs, bảng SEAL_GLYPHS): mỗi dấu = path fill (f, fill-rule evenodd, viewBox 24) + tùy chọn
+   * nét (l, độ dày w). Màu theo lớp game .bnv-tt-loi-tu.<key> / .ta (đồ tà). Chữ Hán là dạng dự phòng như game (ITEM_STYLE_DEFS). */
+  var DAU_GAME = {
+    the: {f: ["M3 8a2.2 2.2 0 0 1 4.2-1V5.2a2.2 2.2 0 0 1 4.4 0a2.2 2.2 0 0 1 4.4 0v1a2.2 2.2 0 0 1 4.5 1V14c0 3-1.5 4.5-3 5.5V23H7v-3.5C4.5 18 3 16 3 13zM6 11.5v2.2h7.5v3h2.2v-5.2z"]},
+    kiem: {f: ["M22.5 1.5L21 8L11.5 17.5L6.5 12.5L16 3z"],l: "M4 11.5L12.5 20M7 17L2.5 21.5",w: 3},
+    phat: {f: ["M12 2C16 6 16.5 12 12 18C7.5 12 8 6 12 2zM4.5 6C7 7 7.5 13 10.5 18.5C6 17.5 3.5 12 4.5 6zM19.5 6C17 7 16.5 13 13.5 18.5C18 17.5 20.5 12 19.5 6zM.5 12.5C3 18.5 7 20 12 20C17 20 21 18.5 23.5 12.5C23 19.5 18 22.5 12 22.5C6 22.5 1 19.5 .5 12.5z"]},
+    puppet: {f: ["M9 5.5h6v5.5H9zM7.5 12.5h9v6h-9z"],l: "M2 2h20M4 2V14.5M20 2V14.5M9.5 18v5.5M14.5 18v5.5",w: 2.6},
+    ngu_linh: {f: ["M12 11.5c4 0 7.5 4 7.5 7.5c0 4-4 3.5-7.5 3.5s-7.5.5-7.5-3.5c0-3.5 3.5-7.5 7.5-7.5zM.8 9.5a2.5 3.2 0 1 0 5 0a2.5 3.2 0 1 0-5 0zM6.3 4.7a2.6 3.5 0 1 0 5.2 0a2.6 3.5 0 1 0-5.2 0zM12.5 4.7a2.6 3.5 0 1 0 5.2 0a2.6 3.5 0 1 0-5.2 0zM18.2 9.5a2.5 3.2 0 1 0 5 0a2.5 3.2 0 1 0-5 0z"]},
+    dao: {f: ["M18.5 11.5L10 3.8C8 4 4.5 3 1.5 .5C0 9 5 16 12.5 17.5z"],l: "M20 10L11 19M16.5 16L21.5 21.5",w: 3},
+    trong_binh: {f: ["M3 2h18v10H3z"],l: "M12 11V23",w: 4.4},
+    am_khi: {f: ["M12 .5L15.5 8.5L23.5 12L15.5 15.5L12 23.5L8.5 15.5L.5 12L8.5 8.5zM12 9.6a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 1 0 0-4.8z"]},
+    huyet: {f: ["M12 1C15.5 7 20 11 20 15.5a8 8 0 0 1-16 0C4 11 8.5 7 12 1z"]},
+    hop_hoan: {f: ["M12 22C4 15.5 1 12 1 7.8C1 4.5 3.5 2 6.7 2C9 2 11 3.3 12 5.3C13 3.3 15 2 17.3 2C20.5 2 23 4.5 23 7.8C23 12 20 15.5 12 22z"]},
+    thi: {f: ["M8 1h8l4.5 7L17 23H7L3.5 8zM9 3.8L6.5 8.3L6.9 10h10.2l.4-1.7L15 3.8zM7.5 12.6L9.2 20.2h5.6l1.7-7.6z"]},
+    quy: {f: ["M12 1a8.5 8.5 0 0 1 8.5 8.5V23l-4.2-3L12 23l-4.3-3L3.5 23V9.5A8.5 8.5 0 0 1 12 1zM8.7 7.5a1.9 2.5 0 1 0 0 5a1.9 2.5 0 1 0 0-5zM15.3 7.5a1.9 2.5 0 1 0 0 5a1.9 2.5 0 1 0 0-5z"]},
+    doc: {f: ["M12 1C18 1 22 5 22 10.5c0 3-1.5 5-3.5 6.5v5.5h-13V17C3.5 15.5 2 13.5 2 10.5C2 5 6 1 12 1zM8 8.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM16 8.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM10.8 18v4.5h2.4V18z"]},
+    curse: {f: ["M.5 12C4 6.5 8 4 12 4s8 2.5 11.5 8C20 17.5 16 20 12 20S4 17.5 .5 12zM12 6C9.5 9.5 9.5 14.5 12 18C14.5 14.5 14.5 9.5 12 6z"]},
+    ma: {f: ["M2 1C2 5 4 6.5 7 6.5h10C20 6.5 22 5 22 1C24 6 23 9.5 20.5 11C20.5 17 17 21 12 23.5C7 21 3.5 17 3.5 11C1 9.5 0 6 2 1zM6.5 11l1 3.5l3.5.5zM17.5 11l-1 3.5l-3.5.5z"]},
+    phu: {f: ["M4.5 .5h15V23.5L15.7 21L12 23.5L8.3 21L4.5 23.5zM12 3.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6zM7.5 10.6v2.2h9v-2.2zM7.5 14.7v2.2h9v-2.2z"]},
+    tran: {f: ["M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"],l: "M12 1.8L22.2 12L12 22.2L1.8 12zM4.8 4.8h14.4v14.4H4.8z",w: 2.2},
+    am: {f: ["M19.4 0.6L22 2.8 15.9 10C16.8 14.1 16.1 18 13.6 20.9 10.6 24.5 6.7 24.5 3.6 22S-0.1 15.5 2.9 11.9C5.4 9 9.1 7.6 13.3 7.8ZM13.5 9.3L6.4 17.7 7.3 18.5 14.4 10.1ZM3.9 16.3L2.6 17.7 8 22.2 9.2 20.8Z","M15.9-0.4L23.5 6 22.3 7.5 14.7 1ZM13.8 2.1L21.4 8.5 20.2 10 12.5 3.6Z"]},
+    nho: {f: ["M1 4C5 3 8.5 3.5 11 5.5V21C8.5 19 5 18.5 1 19.5zM23 4C19 3 15.5 3.5 13 5.5V21C15.5 19 19 18.5 23 19.5z"]},
+    am_sat: {f: ["M12 .5C19 2.5 22 8 22 14c0 4-1 7-2.5 9.5h-15C3 21 2 18 2 14C2 8 5 2.5 12 .5zM5.5 10.5v4l4.5 1.5h4l4.5-1.5v-4L12 12.5z"]},
+    dan: {f: ["M10 .5h4V3a4.8 4.8 0 0 1 1.7 7.5A7 7 0 0 1 17 23H7a7 7 0 0 1 1.3-12.5A4.8 4.8 0 0 1 10 3zM7 14.8v2.4h10v-2.4z"]},
+    khi: {f: ["M10 1h4v2.5c4 1 5.5 4.5 5.5 8.5c0 3 .8 4.5 2.5 6.5H2C3.7 16.5 4.5 15 4.5 12c0-4 1.5-7.5 5.5-8.5zM9 20h6a3 3 0 0 1-6 0z"]},
+    cong: {f: [],l: "M3 2L19 18M21 2L5 18M14 20.5L21.5 13M10 20.5L2.5 13M18 17L22 21.5M6 17L2 21.5",w: 3},
+    thu: {f: ["M12 .8L21.5 4V11.500C21.5 17 17.5 21 12 23.300C6.5 21 2.5 17 2.5 11.500V4zM12 4V19.800C15.5 18 18.3 15.2 18.3 11.500V6.200z"]},
+    khong_che: {f: ["M3 10.500h18V23H3zM10.5 14v5h3v-5z"],l: "M6.7 11V7.500a5.3 5.3 0 0 1 10.6 0V11",w: 3},
+    hoi_phuc: {f: ["M8.5 1.500h7v7h7v7h-7v7h-7v-7h-7v-7h7z"]}
+  };
+  var CHU_DAU = { the: '體', kiem: '劍', phat: '佛', puppet: '傀', ngu_linh: '御', dao: '刀', trong_binh: '重', am_khi: '鏢', huyet: '血',
+    hop_hoan: '媚', thi: '屍', quy: '魂', doc: '毒', curse: '咒', ma: '魔', phu: '符', tran: '陣', am: '樂', nho: '儒', am_sat: '刺', dan: '丹', khi: '器' };
+  var DAU_TA = { huyet: 1, hop_hoan: 1, thi: 1, quy: 1, doc: 1, curse: 1, ma: 1 };
+  // Phái (đuôi id school / phái phụ) → dấu lối.
+  var PHAI_DAU = { kiem: 'kiem', the: 'the', phat: 'phat', am: 'am', dan: 'dan', khi: 'khi', phu: 'phu', tran: 'tran', ngu_thu: 'ngu_linh',
+    khoi_loi: 'puppet', ma: 'ma', thi: 'thi', quy: 'quy', doc: 'doc', hop_hoan: 'hop_hoan', am_sat: 'am_sat', nho: 'nho', ma_huyet: 'huyet',
+    curse: 'curse', dao: 'dao', trong_binh: 'trong_binh', am_khi: 'am_khi' };
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  function nodeDau(doc, key, mau) {
+    var g = DAU_GAME[key];
+    var s = el(doc, 'span', 'vtdl-dau' + (mau ? '' : ' bnv-tt-loi-tu ' + (DAU_TA[key] ? 'ta' : key)));
+    if (mau) s.style.color = mau;
+    try {
+      var svg = doc.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('class', 'ui-seal-glyph');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'currentColor');
+      svg.setAttribute('fill-rule', 'evenodd');
+      svg.setAttribute('aria-hidden', 'true');
+      g.f.forEach(function (d) { var p = doc.createElementNS(SVG_NS, 'path'); p.setAttribute('d', d); svg.appendChild(p); });
+      if (g.l) {
+        var p2 = doc.createElementNS(SVG_NS, 'path');
+        p2.setAttribute('d', g.l); p2.setAttribute('fill', 'none'); p2.setAttribute('stroke', 'currentColor');
+        p2.setAttribute('stroke-width', String(g.w || 3)); p2.setAttribute('stroke-linejoin', 'round');
+        svg.appendChild(p2);
+      }
+      s.appendChild(svg);
+    } catch (e) { s.textContent = CHU_DAU[key] || '•'; }
+    return s;
+  }
+  // Hệ như game vẽ linh căn: ui-he-label ui-he-chip > ui-he-entry > ui-he-dot he-<hệ> + tên (ten trống = chỉ ô màu).
+  function nodeHe(doc, he, ten) {
+    var c = el(doc, 'span', 'ui-he-label ui-he-chip vtdl-he');
+    var e = el(doc, 'span', 'ui-he-entry');
+    var d = el(doc, 'span', 'ui-he-dot he-' + he);
+    d.setAttribute('aria-hidden', 'true');
+    e.appendChild(d);
+    if (ten) e.appendChild(doc.createTextNode(ten));
+    c.appendChild(e);
+    return c;
+  }
   /* ---- Icon thay chữ (2.1.0): icon của game (kit.icon) tô màu theo biến CSS game; hệ dùng chữ Hán trên nền màu hệ của game ---- */
-  var HAN_HE = { kim: '金', moc: '木', thuy: '水', hoa: '火', tho: '土', loi: '雷', bang: '冰', phong: '風', am: '暗', vo_sac: '無' };
   function mauHe(h, dam) { return 'color-mix(in srgb,var(--he-' + h + ') ' + (dam || 65) + '%,var(--muc))'; }
   var ICON_LOAI = {
     cong_phap: ['book-open', mauHe('thuy')], phap_khi: ['blade', 'var(--chu-do)'], dan_duoc: ['flask', 'var(--ngoc-luc)'],
@@ -1704,14 +1840,21 @@
     dac_san: ['store', 'var(--vang-kim)'], lenh_bai: ['stamp', 'var(--chu-do)'], tran_van: ['sparkles', mauHe('loi')],
     trung_thu: ['egg', 'var(--vang-kim)'], tran_ban: ['aegis', mauHe('loi')], puppet_part: ['gear', 'var(--muc-nhat)'], khac: ['dot', 'var(--muc-nhat)']
   };
-  var ICON_NGU = {
-    thu: ['paw', 'var(--cam-do)'], linh_thu: ['paw', mauHe('moc')], khoi_loi: ['puzzle', mauHe('kim', 40)],
-    hon: ['death', mauHe('am', 80)], thi: ['skull', mauHe('tho', 50)], trung: ['bug', mauHe('moc', 60)]
-  };
+  // Ngự linh → dấu lối của game (thú ngự linh 御, khôi lỗi 傀, thi 屍, hồn 魂, trùng 毒).
+  var DAU_NGU = { thu: 'ngu_linh', linh_thu: 'ngu_linh', khoi_loi: 'puppet', thi: 'thi', hon: 'quy', trung: 'doc' };
   function icLoai(l) { var x = ICON_LOAI[l]; return x ? { ten: x[0], mau: x[1] } : null; }
-  function icNgu(l) { var x = ICON_NGU[l]; return x ? { ten: x[0], mau: x[1] } : null; }
-  function icHe(h) { return HAN_HE[h] ? { han: HAN_HE[h], he: h } : null; }
-  function icCd(c) { var x = CONG_DUNG[c]; return x ? { ten: x[1], mau: x[2] } : null; }
+  function icNgu(l) { return DAU_NGU[l] ? { dau: DAU_NGU[l] } : null; }
+  function icHe(h) { return TEN_HE[h] ? { he: h } : null; }
+  // Công dụng: 4 nhóm chiêu có dấu game (cong / khong_che / thu / hoi_phuc), còn lại icon kit.
+  function icCd(c) { var x = CONG_DUNG[c]; return !x ? null : DAU_GAME[c] ? { dau: c, mau: x[2] } : { ten: x[1], mau: x[2] }; }
+  // Phái: dấu lối; phái theo hệ (chỉ lọc he) → ô màu hệ; phái mới chưa có dấu → giữ chữ.
+  function icPhai(p) {
+    var duoi = String(p.id).replace(/^[^.]*\./, ''), key = PHAI_DAU[duoi];
+    if (key && DAU_GAME[key]) return { dau: key };
+    var loc = p.loc || {};
+    if (loc.he && !loc.tag && mang(loc.he).length) return { he: String(mang(loc.he)[0]), chiO: true };
+    return null;
+  }
   // Tên icon game có thật không (kit.iconNames của game; không có hàm thì tin tên trong bảng). Không có → nút giữ chữ.
   var dsIconGame = null;
   function coIconGame(ten) {
@@ -2173,7 +2316,7 @@
         .filter(function (x) { return x.n; });
       if (coP.length) {
         hang('Phái', coP.map(function (x) {
-          return { value: x.p.id, label: x.p.ten, ta: x.p.ta, tip: x.n + ' món' + (x.p.ta ? ' · tà đạo' : '') };
+          return { value: x.p.id, label: x.p.ten, ta: x.p.ta, icon: icPhai(x.p), tip: x.n + ' món' + (x.p.ta ? ' · tà đạo' : '') };
         }), 'phai', 'Mọi phái');
       }
     }
@@ -3950,8 +4093,12 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '2.1.0';
+  var PHIEN_BAN = '2.2.0';
   var RELEASE_NOTES = [
+    { ban: '2.2.0', muc: [
+      'Dung hợp không còn ra trùng: mỗi nhóm thành phẩm (loại, phẩm, định hướng) rút lần lượt hết mọi món rồi mới lặp lại, ở cả Đơn, Hàng loạt, Liên hoàn (Song phẩm cũng vậy).',
+      'Nút Phái, Ngự linh và 4 nhóm Công dụng (Tấn công, Khống chế, Tạo khiên, Hồi máu) dùng đúng dấu lối của game; Hệ và phái theo hệ dùng ô màu hệ như bảng linh căn.'
+    ] },
     { ban: '2.1.0', muc: [
       'Định hướng mới "Công dụng" cho công pháp / pháp khí: Tấn công, Khống chế, Tạo khiên, Hồi máu, Đánh lan, Độc / đốt / chảy máu, Nạp ma niệm, Đốt ma niệm, Bị động, Tăng tu luyện. Cộng dồn với Hệ / Ngự / Phái / Bộ, miễn phí, có ở Đơn, Hàng loạt, Liên hoàn.',
       'Nút Hệ, Loại vật, Ngự linh, Công dụng đổi thành icon màu cho gọn (hệ là chữ Hán trên màu hệ của game). Rê chuột hoặc nhấn giữ để xem tên và số món.'
@@ -4145,10 +4292,11 @@
           SO_NGUYEN_LIEU + ' vật cùng loại, cùng phẩm (mọi vật, kể cả Nghịch Thiên, Bất diệt) → 1 vật ngẫu nhiên cùng loại, phẩm kế tiếp.',
           '2 món Thần → 1 món Nghịch Thiên. 2 món Nghịch Thiên → 1 món Nghịch Thiên KHÁC cùng loại (không trùng món đã bỏ vào).',
           'Chọn như Túi đồ: vật đầu tiên quyết định loại và phẩm. Vật đã khóa, đang lắp, đang trang bị không bỏ vào lò được. Cần đủ cảnh giới để luyện phẩm cao.',
-          'Định hướng (miễn phí, cộng dồn): Hệ (chữ Hán màu hệ), Ngự linh và Công dụng (công pháp / pháp khí: tấn công, khống chế, khiên, hồi máu, đánh lan, độc / đốt, nạp / đốt ma niệm, bị động, tu luyện), Phái (◆ = tà đạo) và Bộ đồ. Nút icon: rê / nhấn giữ để xem tên. Chỉ hiện lựa chọn còn món ra được, kèm số món.',
+          'Định hướng (miễn phí, cộng dồn): Hệ (ô màu hệ như game), Ngự linh và Công dụng (công pháp / pháp khí: tấn công, khống chế, khiên, hồi máu, đánh lan, độc / đốt, nạp / đốt ma niệm, bị động, tu luyện), Phái (◆ = tà đạo) và Bộ đồ. Nút icon / dấu lối của game: rê / nhấn giữ để xem tên và số món. Chỉ hiện lựa chọn còn món ra được, kèm số món.',
           'Bộ đồ: lò chỉ ra món của bộ, ưu tiên món bộ chưa có trong túi (◆ x/y = đang có / tổng; Kích = số món kích hiệu ứng bộ).',
           'Hàng loạt áp định hướng cho mọi lò; Liên hoàn chỉ áp cho lò cuối ra phẩm đích (lò trung gian không lọc).',
           GIAI_THIEN_TUONG,
+          'Không lặp: mỗi nhóm thành phẩm (loại, phẩm, định hướng) rút lần lượt hết mọi món rồi mới lặp lại (nhớ ' + VONG_TOI_DA + ' nhóm dùng gần nhất trong kiếp).',
           'Hàng loạt: khai nhiều lò cùng nhóm, lò tự lấy vật rẻ nhất. Liên hoàn: chọn phẩm đầu và phẩm đích, lò tự khai nối tiếp. Tối đa ' + TRAN_LO_MOI_LAN + ' lò mỗi lần bấm.',
           'Đồ hạng Thượng (▲) dùng như mọi hạng khác: Tự xếp, Hàng loạt, Liên hoàn đều lấy, không hỏi xác nhận.',
           'Tinh luyện: ' + SO_TINH_LUYEN + ' món hạng Hạ cùng tên → 1 món hạng Trung, ' + Math.round(TI_LE_TINH_THUONG * 100) + '% ra hạng Thượng.'

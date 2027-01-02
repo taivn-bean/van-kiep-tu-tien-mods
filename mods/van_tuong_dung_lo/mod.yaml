@@ -1,10 +1,10 @@
 # dong-goi: thu-gon
 id: van_tuong_dung_lo
 name: Vạn Tượng Dung Lô
-version: 2.1.0
+version: 2.2.0
 api_version: 1
 game_version: "0.0.2"
 author: Tai Nguyen Van
 homepage: https://github.com/taivn-bean/van-kiep-tu-tien-mods
-description: "Lò dung hợp mở từ menu Mod hoặc nút Dung Lô. Mọi thao tác luôn thành, không tốn linh thạch, không giới hạn lượt. Thẻ Vật: 2 vật cùng loại, cùng phẩm (mọi vật, kể cả Nghịch Thiên, Bất diệt) ra 1 vật ngẫu nhiên phẩm kế tiếp; 2 món Thần ra Nghịch Thiên, 2 món Nghịch Thiên ra 1 món Nghịch Thiên khác cùng loại. Thiên tượng cố định 10%: Song phẩm (thêm 1 món) và Thượng hạng. Định hướng miễn phí, cộng dồn: Hệ, Ngự linh, Công dụng (tấn công, khống chế, khiên, hồi máu, đánh lan, độc / đốt, nạp / đốt ma niệm, bị động, tu luyện), Phái (theo phái của game) và Bộ đồ (ưu tiên món bộ còn thiếu). Hàng loạt, Liên hoàn (tối đa 1000 lò mỗi lần bấm), Tinh luyện (2 món hạng Hạ ra hạng Trung, 10% hạng Thượng). Thẻ Ngự linh: hiến tế 1 con cùng loại (huyết mạch bất kỳ) để Dung (+1 huyết mạch), Liên hoàn, Cắn nuốt (không cần thức ăn, không tụt cảnh giới), Nâng dòng (+1 bậc, dòng tối đa thì đổi dòng tốt ngẫu nhiên), Tẩy dòng. Thẻ Sổ: bộ sưu tập món đã ra từ lò. Vật luyện ra là vật thường."
+description: "Lò dung hợp mở từ menu Mod hoặc nút Dung Lô. Mọi thao tác luôn thành, không tốn linh thạch, không giới hạn lượt. Thẻ Vật: 2 vật cùng loại, cùng phẩm (mọi vật, kể cả Nghịch Thiên, Bất diệt) ra 1 vật ngẫu nhiên phẩm kế tiếp; 2 món Thần ra Nghịch Thiên, 2 món Nghịch Thiên ra 1 món Nghịch Thiên khác cùng loại. Thiên tượng cố định 10%: Song phẩm (thêm 1 món) và Thượng hạng. Định hướng miễn phí, cộng dồn: Hệ, Ngự linh, Công dụng (tấn công, khống chế, khiên, hồi máu, đánh lan, độc / đốt, nạp / đốt ma niệm, bị động, tu luyện), Phái (theo phái của game) và Bộ đồ (ưu tiên món bộ còn thiếu). Rút không lặp tới khi hết vòng. Hàng loạt, Liên hoàn (tối đa 1000 lò mỗi lần bấm), Tinh luyện (2 món hạng Hạ ra hạng Trung, 10% hạng Thượng). Thẻ Ngự linh: hiến tế 1 con cùng loại (huyết mạch bất kỳ) để Dung (+1 huyết mạch), Liên hoàn, Cắn nuốt (không cần thức ăn, không tụt cảnh giới), Nâng dòng (+1 bậc, dòng tối đa thì đổi dòng tốt ngẫu nhiên), Tẩy dòng. Thẻ Sổ: bộ sưu tập món đã ra từ lò. Vật luyện ra là vật thường."
 script: main.js

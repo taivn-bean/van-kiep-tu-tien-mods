@@ -37,7 +37,6 @@
   };
 
   var TEN_PHAM = ['', 'Phàm phẩm', 'Hoàng phẩm', 'Huyền phẩm', 'Địa phẩm', 'Thiên phẩm', 'Tiên phẩm', 'Thần phẩm', 'Nghịch Thiên'];
-  var CANH_GIOI_PHAM = [0, 0, 0, 1, 2, 3, 4, 5, 2];
   var TEN_CANH_GIOI = ['Phàm Nhân', 'Luyện Khí', 'Trúc Cơ', 'Kết Đan', 'Nguyên Anh', 'Hóa Thần'];
 
   var PHAM_MAX = 8;   // Nghịch Thiên: phẩm cao nhất, 2 món Nghịch Thiên ra 1 món Nghịch Thiên khác
@@ -209,7 +208,8 @@
   }
   function tenLoai(id) { return TEN_LOAI[id] || id || 'Khác'; }
   function tenCanhGioi(n) { return TEN_CANH_GIOI[n] || ('Cảnh giới ' + n); }
-  function yeuCauCanhGioi(phamRa) { return Math.max(0, (CANH_GIOI_PHAM[phamRa] || 0) - 1); }
+  // 2.3.1: bỏ ràng buộc cảnh giới, mọi phẩm đều luyện được ở mọi cảnh giới.
+  function yeuCauCanhGioi() { return 0; }
   function soDep(n) {
     try { return Number(n || 0).toLocaleString('vi-VN'); } catch (e) { return String(n); }
   }
@@ -4093,8 +4093,11 @@
 
   /* ======================== Giới thiệu & Release note ======================== */
 
-  var PHIEN_BAN = '2.3.0';
+  var PHIEN_BAN = '2.3.1';
   var RELEASE_NOTES = [
+    { ban: '2.3.1', muc: [
+      'Bỏ ràng buộc cảnh giới: luyện được mọi phẩm (kể cả Thần, Nghịch Thiên) ở bất kỳ cảnh giới nào.'
+    ] },
     { ban: '2.3.0', muc: [
       'Mua nhanh: ở cửa hàng, giữ Shift + chuột phải vào món đang bán để mua hết số mua được (theo tồn kho, tiền, giới hạn của tiệm), không hỏi lại.'
     ] },
@@ -4295,7 +4298,7 @@
         muc('Vật phẩm', [
           SO_NGUYEN_LIEU + ' vật cùng loại, cùng phẩm (mọi vật, kể cả Nghịch Thiên, Bất diệt) → 1 vật ngẫu nhiên cùng loại, phẩm kế tiếp.',
           '2 món Thần → 1 món Nghịch Thiên. 2 món Nghịch Thiên → 1 món Nghịch Thiên KHÁC cùng loại (không trùng món đã bỏ vào).',
-          'Chọn như Túi đồ: vật đầu tiên quyết định loại và phẩm. Vật đã khóa, đang lắp, đang trang bị không bỏ vào lò được. Cần đủ cảnh giới để luyện phẩm cao.',
+          'Chọn như Túi đồ: vật đầu tiên quyết định loại và phẩm. Vật đã khóa, đang lắp, đang trang bị không bỏ vào lò được. Không cần cảnh giới.',
           'Định hướng (miễn phí, cộng dồn): Hệ (ô màu hệ như game), Ngự linh và Công dụng (công pháp / pháp khí: tấn công, khống chế, khiên, hồi máu, đánh lan, độc / đốt, nạp / đốt ma niệm, bị động, tu luyện), Phái (◆ = tà đạo) và Bộ đồ. Nút icon / dấu lối của game: rê / nhấn giữ để xem tên và số món. Chỉ hiện lựa chọn còn món ra được, kèm số món.',
           'Bộ đồ: lò chỉ ra món của bộ, ưu tiên món bộ chưa có trong túi (◆ x/y = đang có / tổng; Kích = số món kích hiệu ứng bộ).',
           'Hàng loạt áp định hướng cho mọi lò; Liên hoàn chỉ áp cho lò cuối ra phẩm đích (lò trung gian không lọc).',
